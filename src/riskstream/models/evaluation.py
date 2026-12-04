@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score, roc_curve
 
-from riskstream.config import load_config
+from riskstream.config import thresholds_config
 
 # ----------------------------------------------------------------- ranking metrics
 
@@ -102,8 +102,9 @@ class CostMatrix:
     false_decline_amount_fraction: float = 0.0
 
     @classmethod
-    def from_config(cls, overrides: dict | None = None) -> CostMatrix:
-        return cls(**(load_config("thresholds")["cost_matrix"] | (overrides or {})))
+    def from_config(cls, overrides: dict | None = None, dataset: str | None = None) -> CostMatrix:
+        """Costs from ``configs/thresholds.yaml``, or the dataset's own cost file when it has one."""
+        return cls(**(thresholds_config(dataset)["cost_matrix"] | (overrides or {})))
 
     def fraud_loss(self, amount: np.ndarray) -> np.ndarray:
         return self.fraud_loss_fixed + self.fraud_loss_amount_fraction * amount

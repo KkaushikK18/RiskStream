@@ -31,7 +31,14 @@ import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402
 from sklearn.metrics import average_precision_score, precision_recall_curve  # noqa: E402
 
-from riskstream.config import CONFIG_DIR, PROJECT_ROOT, dataset_config, get_settings, load_config  # noqa: E402
+from riskstream.config import (  # noqa: E402
+    CONFIG_DIR,
+    PROJECT_ROOT,
+    dataset_config,
+    get_settings,
+    load_config,
+    thresholds_config,
+)
 from riskstream.features.offline import features_dir, load_features, registry_for  # noqa: E402
 from riskstream.logging_config import get_logger  # noqa: E402
 from riskstream.models.artifacts import BUNDLE_FORMAT, ModelBundle, library_versions, load_bundle  # noqa: E402
@@ -200,9 +207,9 @@ def model_config(dataset: str) -> dict:
 def run_training(dataset: str, models: list[str] | None = None, n_trials: int | None = None,
                  run_name: str | None = None) -> dict:
     mcfg = model_config(dataset)
-    tcfg = load_config("thresholds")
+    tcfg = thresholds_config(dataset)
     registry = registry_for(dataset)
-    cm = CostMatrix.from_config()
+    cm = CostMatrix.from_config(dataset=dataset)
     seed, n_jobs = int(mcfg["random_seed"]), int(mcfg["n_jobs"])
     eval_cfg = mcfg["evaluation"]
     fmanifest = json.loads((features_dir(dataset) / "feature_manifest.json").read_text())
@@ -429,7 +436,8 @@ def render_report(s: dict) -> str:
                  f"{_pct(b['recall'])} | {b['fpr']:.4%} | {v['policy']['total_cost']:,.0f} | "
                  f"{r['latency']['single_row_p50_ms']:.2f} | {r['serialized_size_bytes'] / 1024:,.0f} |")
     L += ["", "Precision, recall and FPR are at the REVIEW threshold (anything not approved counts as "
-          "flagged). Policy cost uses `configs/thresholds.yaml`.", ""]
+          "flagged). Policy cost uses the dataset's cost matrix (`configs/thresholds.yaml`, or "
+          "`configs/thresholds_<dataset>.yaml` when it exists).", ""]
     for n, a in s["anomaly_detection"].items():
         rk = a["val_ranking"]
         L.append(f"- **{n}** (unsupervised, trained on legitimate rows only): validation PR-AUC "

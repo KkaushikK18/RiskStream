@@ -1,0 +1,120 @@
+# IEEE-CIS decision policy: costs and review capacity.
+#
+# Replaces the same-named keys of thresholds.yaml (PaySim's assumptions) when the dataset
+# is ieee_cis. Perspective: an online merchant, card-not-present. Currency: USD
+# (IEEE-CIS TransactionAmt). docs/decisions/0012-ieee-cis-cost-assumptions.md has the
+# reasoning and the source links.
+#
+# Every number is one of: SOURCED (a published range or study), DERIVED (arithmetic on
+# sourced, measured or assumed inputs, reproduced in `derivation` and checked by a test),
+# or ASSUMED (no usable published figure). None of them is this project's measurement; the
+# real values belong to a merchant's finance and fraud-operations teams, so the policy
+# stays "unapproved".
+#
+# These values were fixed from the sources BEFORE the policy was evaluated on validation or
+# test data, and were not changed afterwards. The `sensitivity` list shows how much each
+# uncertain number matters instead.
+policy_version: "ieee-1.0.0"
+owner: "unassigned (portfolio project: sourced and assumed figures, not business-approved)"
+currency: USD
+
+cost_matrix:
+  # Approving a fraud: the order is charged back, so the order value is lost, plus the
+  # processor's chargeback fee. Sanity check: a median fraud (75 USD) costs 100 USD, close to
+  # the 110-128 USD all-in cost per chargeback that Mastercard-based figures report.
+  fraud_loss_fixed: 25.0
+  fraud_loss_amount_fraction: 1.0
+  # Declining a legitimate payment: the margin on the lost order, plus the expected loss of
+  # the customer's future orders (surveys: 27-42% never return) and a support contact.
+  false_decline_cost: 20.0
+  false_decline_amount_fraction: 0.33
+  # One manual review: analyst time.
+  review_cost: 7.0
+  # Share of reviewed fraud that analysts stop. No published figure found.
+  review_fraud_catch_rate: 0.95
+
+policy:
+  # Review queue capacity as a share of payments (2 analysts, see `derivation`).
+  max_review_rate: 0.03
+  # Threshold search resolution (quantile steps between the median score and the maximum).
+  # 300 steps are ~140 payments apart here, too coarse when the useful thresholds sit in the
+  # top 3-6% of scores: on validation, 1200 steps lowered cost by 1.0% and stopped several
+  # scenarios from collapsing onto the same thresholds. 4800 steps gained only 0.2% more and
+  # moved the decline threshold from 0.53 to 0.68: the cost curve is flat there, so extra
+  # precision would only fit validation noise.
+  threshold_grid_size: 1200
+
+# Inputs behind the DERIVED numbers. tests/unit/test_cost_assumptions.py recomputes them.
+derivation:
+  false_decline_cost:
+    formula: churn_probability * future_orders_lost * median_legit_order_usd * gross_margin + support_contact_usd
+    churn_probability: 0.35        # sourced range 0.27-0.42 (consumer surveys of false declines)
+    future_orders_lost: 2          # ASSUMED: a returning customer would have placed 2 more orders
+    median_legit_order_usd: 68.5   # MEASURED: median legitimate amount, IEEE-CIS EDA (p50)
+    gross_margin: 0.33             # same as false_decline_amount_fraction
+    support_contact_usd: 4.0       # 6 minutes at 40 USD per hour
+    result_before_rounding: 19.82
+  review_cost:
+    formula: minutes_per_review / 60 * loaded_analyst_usd_per_hour
+    minutes_per_review: 10         # sourced range: 5-10 minutes typical, up to 60 for some (Forter survey)
+    loaded_analyst_usd_per_hour: 40.0   # illustrative loaded cost used by two vendor write-ups (40 and 45)
+    result_before_rounding: 6.67
+  max_review_rate:
+    formula: analysts * shift_hours * 60 / minutes_per_review / payments_per_day
+    analysts: 2                    # ASSUMED staffing
+    shift_hours: 8
+    minutes_per_review: 10
+    payments_per_day: 3244.7       # MEASURED: 590,537 valid payments / 182 days in the dataset
+    result_before_rounding: 0.0296
+
+# Where each number comes from. Rendered into the policy report and stored in the policy file.
+cost_basis:
+  - parameter: fraud_loss_amount_fraction
+    kind: assumed (convention)
+    basis: A confirmed fraud is charged back, so the merchant loses the order value. LexisNexis' full multiplier is tested as a scenario instead, because it also counts operating costs that one decision does not change.
+    sources: [https://risk.lexisnexis.com/about-us/press-room/press-release/20250402-tcof-ecommerce-and-retail]
+  - parameter: fraud_loss_fixed
+    kind: sourced range
+    basis: Chargeback fee per dispute is 0-30 USD at major processors and 20-50 or 20-100 USD in other published ranges. 25 sits inside all three.
+    sources: [https://chargeflow.io/blog/chargeback-fees/, https://www.clear.sale/blog/chargeback-fees-what-do-chargebacks-cost, https://chargebacks911.com/chargeback-management/chargeback-fees/how-much-is-a-chargeback-fee/]
+  - parameter: false_decline_amount_fraction
+    kind: sourced
+    basis: Average retail gross margin 33.18% (NYU Stern, as cited by Shopify). Direct-to-consumer brands report 60-75%; tested as a scenario.
+    sources: [https://www.shopify.com/au/blog/products-with-high-profit-margins]
+  - parameter: false_decline_cost
+    kind: derived
+    basis: 0.35 churn x 2 future orders x 68.50 median order x 0.33 margin + 4 support contact = 19.82, rounded to 20. Churn range in surveys is 27-42%; the 2 future orders is an assumption, so this is the least certain cost.
+    sources: [https://www.clear.sale/blog/everything-you-need-to-know-about-false-declines, https://www.corgilabs.ai/insights/how-a-15-decline-rate-compounds-into-an-18-revenue-loss]
+  - parameter: review_cost
+    kind: derived
+    basis: 10 minutes x 40 USD per hour = 6.67, rounded to 7. Published illustrations give 3-7 USD (5-10 min at 40 USD/h) and 7.50 USD (10 min at 45 USD/h).
+    sources: [https://pipl.com/learning-center/blog/manual-fraud-review-trust-insights, https://sift.com/blog/verification-calls/, https://www.forter.com/blog/how-manual-reviews-negatively-affect-order-fulfillment/]
+  - parameter: review_fraud_catch_rate
+    kind: assumed
+    basis: No published figure found. Unchanged from the PaySim policy. Tested at 0.80.
+    sources: []
+  - parameter: max_review_rate
+    kind: derived (staffing)
+    basis: 2 analysts x 8 h x 6 reviews per hour = 96 reviews per day, on an average of 3,245 payments per day = 2.96%, rounded to 3%. Merchants reviewed 10-15% of orders in a 2015 MRC survey; tested as a scenario.
+    sources: [https://www.ravelin.com/blog/are-you-spending-too-much-time-on-manual-review]
+
+# Alternative assumptions, each re-optimized separately by tune-policy (thresholds are
+# chosen again under each one). A scenario may override any cost_matrix field and
+# max_review_rate. Costs are only comparable inside one scenario.
+sensitivity:
+  - {name: baseline}
+  # What the earlier IEEE-CIS policy used: PaySim's numbers, for comparison.
+  - {name: paysim_costs, fraud_loss_fixed: 0.0, fraud_loss_amount_fraction: 1.0, false_decline_cost: 25.0,
+     false_decline_amount_fraction: 0.02, review_cost: 5.0, review_fraud_catch_rate: 0.95, max_review_rate: 0.02}
+  # Fraud: LexisNexis' US total cost of 4.61 USD per 1 USD of fraud (5.13 in the 2026 study).
+  - {name: fraud_total_cost_4_61x, fraud_loss_fixed: 0.0, fraud_loss_amount_fraction: 4.61}
+  # Fraud: only the goods' cost is lost (1 - 0.33 margin), plus the fee.
+  - {name: fraud_goods_cost_only, fraud_loss_amount_fraction: 0.67}
+  - {name: low_churn_cost, false_decline_cost: 10.0}
+  - {name: high_churn_cost, false_decline_cost: 45.0}
+  - {name: high_margin_merchant, false_decline_amount_fraction: 0.65}
+  - {name: slow_reviews, review_cost: 20.0}
+  - {name: weaker_reviewers, review_fraud_catch_rate: 0.80}
+  - {name: review_capacity_1pct, max_review_rate: 0.01}
+  - {name: review_capacity_6pct, max_review_rate: 0.06}
+  - {name: review_capacity_10pct, max_review_rate: 0.10}

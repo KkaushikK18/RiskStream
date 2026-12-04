@@ -112,6 +112,21 @@ def load_config(name: str) -> dict[str, Any]:
     return copy.deepcopy(_load_yaml(path))
 
 
+def thresholds_config(dataset: str | None = None) -> dict[str, Any]:
+    """``configs/thresholds.yaml``, with keys replaced by ``configs/thresholds_<dataset>.yaml``
+    when that file exists.
+
+    Costs are business assumptions that differ by domain (PaySim money transfers vs card
+    e-commerce), so a dataset can carry its own cost matrix, review capacity and sensitivity
+    scenarios. Replacement is per top-level key: a dataset file must give a complete
+    ``cost_matrix``, ``policy`` and ``sensitivity``.
+    """
+    cfg = load_config("thresholds")
+    if dataset and (CONFIG_DIR / f"thresholds_{dataset}.yaml").exists():
+        cfg |= load_config(f"thresholds_{dataset}")
+    return cfg
+
+
 def dataset_config(dataset: str) -> dict[str, Any]:
     """Return the ``configs/data.yaml`` section for one dataset."""
     data_cfg = load_config("data")

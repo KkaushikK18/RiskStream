@@ -1,4 +1,6 @@
 # Decision policy: cost matrix, review capacity and sensitivity grid.
+# These are PaySim's (and the synthetic data's) costs. A dataset with its own file,
+# configs/thresholds_<dataset>.yaml (IEEE-CIS has one), replaces these keys.
 #
 # The decision policy is versioned separately from the model. Changing costs
 # here and running `python -m riskstream.cli tune-policy` produces a new policy

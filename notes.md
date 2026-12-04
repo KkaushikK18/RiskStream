@@ -463,3 +463,36 @@ rules engine (for example for blocklists) in front of the model.
 - **Lesson:** Vesta's own columns (C counts, D time deltas, V) are already built from the
   full payment history we never see, so our history features had nothing to add here.
   They will matter in an online version, where those provider columns would not exist.
+---
+
+## 9. IEEE-CIS cost assumptions replaced (decision policy `ieee-1.0.0`)
+
+- **Phase:** IEEE-CIS offline work, follow-up to entries 7 and 8.
+- **Before:** the IEEE-CIS decision policy used PaySim's costs (decline 25 + 2% of amount, review
+  5, review queue 2%). They were chosen for simulated mobile money.
+- **Problem:** the costs decide the thresholds, so the policy rested on numbers with no basis for
+  e-commerce. Scored under realistic costs, the old thresholds declined 4.4% of test payments and
+  cost 377,224 USD against 277,479 USD for thresholds tuned to the new costs.
+- **Change:**
+  - `configs/thresholds_ieee_cis.yaml`: a per-dataset cost file. Every number is marked sourced,
+    derived or assumed, with links (chargeback fees, retail margin, false-decline churn surveys,
+    manual-review time). PaySim keeps its own costs (tested).
+  - fraud approved = 1.0 x amount + 25; legitimate declined = 0.33 x amount + 20; review = 7;
+    reviewers stop 95% (assumed, no figure found); review queue 3% (from a two-analyst staffing
+    calculation on the measured 3,245 payments per day).
+  - 11 sensitivity scenarios, each re-optimized, including LexisNexis' 4.61 USD per 1 USD of fraud.
+  - policy files and reports now store each cost's basis and each scenario's queue limit.
+  - code: `thresholds_config(dataset)`, `CostMatrix.from_config(dataset=...)`, `tune_for_scores`
+    accepts a per-scenario queue limit. Docs: ADR 0012 and `docs/ieee_cis.md`.
+  - 10 new tests, including one that recomputes every derived number from its inputs.
+- **Found on the way:** the threshold search (300 steps) was too coarse for 3.5% fraud: three
+  scenarios collapsed onto the same thresholds. 1,200 steps cut validation cost 1.0%; 4,800 gained
+  only 0.2% with unstable thresholds, so 1,200 was chosen on validation only.
+- **Result (test, thresholds fixed on validation):** 63.0% of fraud reviewed or declined, 5.6% of
+  payments reviewed or declined, 58.9% of fraud amount stopped, 50.0% cheaper than approving all.
+- **What matters most:** the review queue limit. Fraud amount stopped is 53.5% at a 1% queue,
+  63.4% at 3%, 72.2% at 6% and 77.5% at 10%. On test the queue is 3.7% against a 3% limit, so
+  review volume must be monitored in production.
+- **Limits:** the costs are published ranges and my assumptions, not a merchant's figures; the
+  policy stays `unapproved`. The training report and bundle metadata still show the old
+  PaySim-cost thresholds; the policy file is the one to use. 244 tests pass.
