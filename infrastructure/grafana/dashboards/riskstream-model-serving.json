@@ -456,6 +456,70 @@
     },
     {
       "id": 11,
+      "type": "timeseries",
+      "title": "Review queue vs limit (24 h share)",
+      "description": "The ReviewQueueOverCapacity alert fires when the share stays above the limit for an hour. A 24 h window: hourly shares are noise at a few hundred payments an hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "riskstream:review_share:ratio24h",
+          "legendFormat": "share of payments in REVIEW (24 h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "max(riskstream_review_queue_limit_ratio)",
+          "legendFormat": "queue limit (policy)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.05,
+            "fillOpacity": 10,
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
       "type": "heatmap",
       "title": "Fraud probability distribution",
       "description": "Calibrated probabilities of scored transactions (histogram buckets).",
@@ -466,8 +530,8 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 16
+        "x": 0,
+        "y": 24
       },
       "targets": [
         {
@@ -506,7 +570,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "type": "timeseries",
       "title": "Mean fraud probability",
       "description": "Gaps mean no scored transactions in that interval.",
@@ -517,7 +581,7 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 24
       },
       "targets": [
@@ -561,7 +625,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 14,
       "type": "row",
       "title": "Requests and labels",
       "collapsed": false,
@@ -574,7 +638,7 @@
       "panels": []
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "timeseries",
       "title": "Idempotent replays and conflicts / s",
       "description": "",
@@ -637,7 +701,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "timeseries",
       "title": "Labels recorded / s",
       "description": "",
@@ -691,7 +755,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "timeseries",
       "title": "Model inference p95",
       "description": "",
@@ -754,7 +818,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "timeseries",
       "title": "Feature source / s",
       "description": "",

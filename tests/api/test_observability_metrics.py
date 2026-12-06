@@ -81,3 +81,37 @@ def test_db_pool_gauges(client):
     cap = _sample(text, "riskstream_db_pool_capacity")
     size = _sample(text, "riskstream_db_pool_size")
     assert cap is not None and size is not None and cap >= size
+
+
+# ------------------------------------------------------------------ review queue limit gauge
+
+def test_review_queue_limit_gauge_follows_the_loaded_policy(artifacts, db_url, tmp_path):
+    import json
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+
+    from riskstream.api.main import create_app
+    from riskstream.config import AppConfig, StreamingConfig
+    from tests.api.conftest import make_settings
+
+    def metrics_text(extra: dict) -> str:
+        data = json.loads(artifacts["policy"].read_text()) | extra
+        path = tmp_path / f"policy_{len(extra)}.json"
+        path.write_text(json.dumps(data))
+        settings = make_settings({**artifacts, "policy": path}, db_url)
+        engine = create_engine(db_url, connect_args={"check_same_thread": False})
+        app = create_app(settings, AppConfig.load(), engine=engine,
+                         stream_cfg=StreamingConfig.load(serving_feature_source="postgres"))
+        with TestClient(app, raise_server_exceptions=False) as client:
+            text = client.get("/metrics").text
+        engine.dispose()
+        return text
+
+    with_limit = metrics_text({"max_review_rate": 0.03})
+    assert _sample(with_limit, "riskstream_review_queue_limit_ratio", '{policy_version="test-1"}') == 0.03
+    # A policy that states no limit must REMOVE the series (a stale value from the previous policy would
+    # make the alert compare against the wrong limit); the alert then has nothing to compare with.
+    without_limit = metrics_text({})
+    assert "riskstream_review_queue_limit_ratio{" not in without_limit
+    assert "# TYPE riskstream_review_queue_limit_ratio gauge" in without_limit

@@ -110,13 +110,14 @@ Decision policy: see the next section.
 The policy turns a fraud probability into APPROVE, REVIEW or DECLINE by minimizing expected
 cost on validation. It is versioned separately from the model, so changing a cost means
 re-running `tune-policy`, not retraining. IEEE-CIS has its own cost file,
-`configs/thresholds_ieee_cis.yaml` (policy `ieee-1.0.0`); PaySim keeps `configs/thresholds.yaml`.
-Reasoning and rejected alternatives: [ADR 0012](decisions/0012-ieee-cis-cost-assumptions.md).
+`configs/thresholds_ieee_cis.yaml` (policy `ieee-1.1.0`); PaySim keeps `configs/thresholds.yaml`.
+Reasoning and rejected alternatives: [ADR 0012](decisions/0012-ieee-cis-cost-assumptions.md) (costs) and
+[ADR 0013](decisions/0013-review-queue-capacity.md) (review queue).
 
 Perspective: an online merchant, card-not-present, in USD. Every number is sourced, derived
-from stated inputs, or assumed, and none is a measurement of this project. The values were
-fixed from the sources before the policy was evaluated on validation or test data, and were
-not changed afterwards.
+from stated inputs, measured on validation, or assumed, and none is a measurement of a real
+merchant. The costs were fixed from the sources before the policy was evaluated on validation
+or test data, and were not changed afterwards.
 
 | cost | value | kind | where it comes from |
 |---|---|---|---|
@@ -127,6 +128,7 @@ not changed afterwards.
 | one manual review | 7 USD | derived | 10 minutes x 40 USD/h = 6.67. 5-10 minutes typical ([Forter](https://www.forter.com/blog/how-manual-reviews-negatively-affect-order-fulfillment/)); 40-45 USD/h loaded cost in vendor examples ([Pipl](https://pipl.com/learning-center/blog/manual-fraud-review-trust-insights), [Sift](https://sift.com/blog/verification-calls/)) |
 | reviewers stop fraud | 95% | assumed | no published figure found |
 | review queue limit | 3% of payments | derived | 2 analysts x 8 h x 6 reviews/h = 96/day on 3,245 payments/day (measured) = 2.96% |
+| review queue headroom | 25% | measured (validation) | the thresholds are planned for limit x 0.75 = 2.25%; see "Review queue" below |
 
 Measured inputs, checked against the data: median legitimate order 68.50 USD, median
 fraud 75.00 USD (so a median fraud costs 100 USD), 590,537 payments over 182 days.
@@ -136,39 +138,69 @@ LexisNexis reports 4.61 USD of total cost per 1 USD of fraud in the US (5.13 in 
 study), but that counts operating, legal and reputational costs that one decision does not
 change, so it is a scenario below, not the baseline.
 
-Policy file: `models/policies/20261124083727-ieee_cis-lightgbm_no_behavior/policy-ieee-1.0.0-20261204091136.json`
-(status `unapproved`). REVIEW at p >= 0.128, DECLINE at p >= 0.529. It replaces the earlier
-PaySim-cost policy (`policy-2.0.0-20261124100720.json`).
+### Review queue
+
+The first version of this policy (`ieee-1.0.0`) planned the review queue at exactly its limit.
+That left no slack: on validation the queue used 2.96% of its 3% limit, and on test it grew to
+**3.73%**, 24% over the limit, because scores shift between periods. `ieee-1.1.0` fixes this in
+three layers:
+
+1. **Headroom in the policy.** `scripts/review_queue_analysis.py` measures, on validation only,
+   how the daily review share varies at fixed thresholds: mean 2.99%, standard deviation 0.59%
+   (about twice the 0.32% that random sampling alone gives, because fraud comes in bursts), the
+   95th-percentile day 1.318 times the mean, and a 19% rise between the first and second half of
+   validation. Reserving 1 - 1/1.318 = 24.1% (rounded up to 25%) keeps that busy day inside the
+   limit, so thresholds are chosen for a planned queue of 3% x 0.75 = 2.25%.
+2. **The limit is a live metric.** The policy file carries `max_review_rate`; the API exposes it as
+   `riskstream_review_queue_limit_ratio`. A policy that states no limit exposes nothing.
+3. **An alert.** `ReviewQueueOverCapacity` (warning) fires when the 24-hour share of REVIEW
+   decisions stays above the limit for an hour, with at least 500 decisions in the window. The
+   [runbook](incident_runbooks.md#reviewqueueovercapacity) says what to check and what each fix
+   costs. The Model Serving dashboard shows the share against the limit.
+
+The headroom covers day-to-day noise and a drift of about its own size. It does not cover any
+drift: the validation-to-test shift was a 1.26x rise in the queue, and the headroom allows 1.33x,
+so a margin of about 6% remained. A larger shift still fills the queue, and the alert is what
+catches it. Capacity-aware cutoffs, which adjust the cutoff as scores move, are Phase 7 work.
+
+### Result
+
+Policy file: `models/policies/20261124083727-ieee_cis-lightgbm_no_behavior/policy-ieee-1.1.0-20261206070229.json`
+(status `unapproved`). REVIEW at p >= 0.147, DECLINE at p >= 0.440. It replaces `policy-ieee-1.0.0-20261204091136.json`
+(no headroom) and `policy-2.0.0-20261124100720.json` (PaySim costs).
 
 | | validation (tuning) | test (thresholds fixed) |
 |---|---:|---:|
-| approve / review / decline | 95.3 / 3.0 / 1.8% | 94.4 / 3.7 / 1.9% |
-| fraud approved / reviewed / declined | 972 / 652 / 1,204 | 1,151 / 709 / 1,254 |
-| fraud reviewed or declined | 65.6% of 2,828 | 63.0% of 3,114 |
-| share of fraud amount stopped | 63.4% | 58.9% |
-| cost reduction vs approving everything | 56.8% | 50.0% |
-| cost per 1,000 payments | | 3,106 USD |
+| approve / review / decline | 95.8 / 2.2 / 2.0% | 95.0 / 2.8 / 2.2% |
+| review queue vs 3% limit | 2.21% | **2.79% (inside the limit)** |
+| fraud approved / reviewed / declined | 1,037 / 473 / 1,318 | 1,222 / 521 / 1,371 |
+| fraud reviewed or declined | 63.3% of 2,828 | 60.8% of 3,114 |
+| share of fraud amount stopped | 61.4% | 56.5% |
+| cost reduction vs approving everything | 53.9% | 46.0% |
+| cost per 1,000 payments | | 3,358 USD |
 
-Same model, same test data, both scored under the new costs: the old PaySim-cost
-thresholds (REVIEW 0.106, DECLINE 0.176) cost 377,224 USD on test and the new ones 277,479
-USD (grid 1,200 for the new thresholds). The old thresholds decline too much (4.4% of
-payments) for costs where a false decline is cheaper than a missed fraud.
+**What the headroom costs.** Against `ieee-1.0.0` on the same test data: 60.8% of fraud reviewed
+or declined instead of 63.0%, and 46.0% cost reduction instead of 50.0%, in exchange for a queue
+of 2.79% instead of 3.73% (which was over the limit). Whether that is a good trade depends on
+what an overfull queue costs in practice, which the cost matrix does not include (a skipped
+review is not priced). The `no_headroom` scenario in the policy report reproduces the old plan.
 
-**What the sensitivity analysis shows** (each scenario is re-optimized; full table in
-`reports/policy/`):
+Scored under the e-commerce costs on test, the old PaySim-cost thresholds (REVIEW 0.106, DECLINE
+0.176) cost 377,224 USD, the no-headroom thresholds 277,479 USD, and the current ones 299,978 USD.
 
-- **The review queue limit matters most.** The optimizer fills the queue up to its limit in every
-  scenario up to 6% (at 10% it uses 9.3%). Fraud amount stopped is 53.5% at a 1% queue, 63.4% at 3%, 72.2% at 6% and 77.5% at 10%.
-  Staffing is the decision to settle first.
-- **On test the queue is over capacity**: 3.73% of payments are reviewed against a 3% limit,
-  because test scores shifted after the thresholds were fixed. Review volume has to be
-  monitored in production (Phase 7), not assumed.
-- **Fraud cost matters next.** At 4.61 USD per 1 USD of fraud, the policy declines 4.2% of
-  payments and stops 73.4% of fraud amount (REVIEW 0.075, DECLINE 0.149).
+**What the sensitivity analysis shows** (each scenario is re-optimized; validation; each uses
+its own limit x 0.75; full table in `reports/policy/`):
+
+- **The review queue limit matters most.** The queue is filled to its planned size in every
+  scenario. Fraud amount stopped is 53.7% at a 1% limit, 61.4% at 3%, 68.1% at 6% and 74.7% at
+  10%. Staffing is the first decision to settle with a real merchant.
+- **Fraud cost matters next.** At 4.61 USD per 1 USD of fraud, the policy declines 4.6% of
+  payments and stops 72.8% of fraud amount (REVIEW 0.080, DECLINE 0.131).
 - **The false-decline fixed cost matters less**: 10 USD gives the same thresholds as 20;
-  45 USD moves DECLINE from 0.53 to 0.66 (declines 1.5% of payments).
-- **Review cost and reviewer accuracy do not change the thresholds much** (20 USD per
-  review gives the same thresholds; 80% reviewer accuracy lowers DECLINE to 0.43).
+  45 USD moves DECLINE from 0.44 to 0.53 (declines 1.75% of payments).
+- **Review cost and reviewer accuracy do not change the thresholds** (20 USD per review and an
+  80% catch rate both keep REVIEW 0.147, DECLINE 0.440), but they lower the result: 80%
+  accuracy stops 58.3% of fraud amount instead of 61.4%.
 
 A threshold-search check found that 300 grid steps were too coarse (about 140 payments
 apart at 3.5% fraud): 1,200 steps lowered validation cost by 1.0%, and 4,800 gained only
@@ -177,7 +209,6 @@ now 1,200 for IEEE-CIS.
 
 The bundle metadata (`decision_thresholds`) and the training report still show the
 PaySim-cost thresholds from the training run; the policy file above is the one to use.
-
 ## Behaviour features (v1.1.0)
 
 In `ieee-1.0.0`, removing our 42 behaviour features *raised* validation PR-AUC (0.624 vs

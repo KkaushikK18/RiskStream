@@ -104,3 +104,23 @@ def test_rate_limiter_refills(monkeypatch):
         limiter.check(principal)
     now[0] += 0.5  # one token back at 2/s
     limiter.check(principal)
+
+
+# ------------------------------------------------------------------ review queue limit in the policy file
+
+def _policy(tmp_path, **extra):
+    data = {"policy_version": "p1", "model_version": "m1", "thresholds": {"review": 0.1, "decline": 0.5}, **extra}
+    path = tmp_path / "policy.json"
+    path.write_text(json.dumps(data))
+    return path
+
+
+def test_policy_reads_review_queue_limit(tmp_path):
+    assert DecisionPolicy.load(_policy(tmp_path, max_review_rate=0.03)).review_queue_limit == 0.03
+    assert DecisionPolicy.load(_policy(tmp_path)).review_queue_limit is None        # older policy files
+
+
+@pytest.mark.parametrize("bad", [0, -0.1, 1.5])
+def test_policy_rejects_nonsense_queue_limit(tmp_path, bad):
+    with pytest.raises(PolicyError, match="max_review_rate"):
+        DecisionPolicy.load(_policy(tmp_path, max_review_rate=bad))

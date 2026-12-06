@@ -180,7 +180,7 @@ single-client numbers, not load-test results (Phase 9).
 
 ## Monitoring (Phase 6)
 
-`docker compose --profile app --profile observability up -d` starts Prometheus (with 22
+`docker compose --profile app --profile observability up -d` starts Prometheus (with 23
 alert rules, unit-tested with promtool), Redis and PostgreSQL exporters, and Grafana with
 three generated dashboards: API & Infrastructure, Streaming & Online Features, Model Serving.
 Every alert links to a section of [docs/incident_runbooks.md](docs/incident_runbooks.md).
@@ -280,8 +280,9 @@ IEEE-CIS run (feature version `ieee-1.1.0`), `reports/model_evaluation/202611240
 | Isolation Forest (anomaly score) | 0.123 |
 
 On the IEEE-CIS test period (3.49% fraud) the policy (costs for an online merchant, with sources:
-[docs/ieee_cis.md](docs/ieee_cis.md#decision-policy-and-cost-assumptions)) reviews or declines 5.6% of payments
-and flags 63.0% of fraud cases, at 50.0% lower cost than approving everything. Feature version 1.0.0 scored test PR-AUC 0.530; a
+[docs/ieee_cis.md](docs/ieee_cis.md#decision-policy-and-cost-assumptions)) reviews or declines 5.0% of payments
+and flags 60.8% of fraud cases, at 46.0% lower cost than approving everything, with the review queue
+(2.8%) inside its 3% limit ([docs/ieee_cis.md](docs/ieee_cis.md#review-queue)). Feature version 1.0.0 scored test PR-AUC 0.530; a
 validation-only experiment found its card-group (card1) history features harmful, so
 1.1.0 removed them and lets validation choose whether to use the remaining client-level
 history features. It chose not to. The test set has been used twice (v1.0 and v1.1);
@@ -293,7 +294,7 @@ is not guaranteed to be bit-identical across machines.
 ## Tests
 
 ```powershell
-python -m pytest tests -q                # 266 tests, ~3 min (integration tests skip unless RISKSTREAM_TEST_* are set)
+python -m pytest tests -q                # 275 tests, ~4 min (integration tests skip unless RISKSTREAM_TEST_* are set)
 python -m pytest tests -q -m "not slow"  # skip the end-to-end training test
 python -m ruff check src tests
 ```

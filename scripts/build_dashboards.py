@@ -331,6 +331,12 @@ def model_board() -> Board:
     ], unit="ops", soft_max=0.1, description="The rare outcomes on their own axis, so they are not flattened by APPROVE.")
     b.ts("Decisions / s by model version", [("sum by (model_version) (rate(riskstream_decisions_total[$__rate_interval]))",
                                              "{{model_version}}")], unit="ops")
+    b.ts("Review queue vs limit (24 h share)", [
+        ("riskstream:review_share:ratio24h", "share of payments in REVIEW (24 h)"),
+        ("max(riskstream_review_queue_limit_ratio)", "queue limit (policy)"),
+    ], unit="percentunit", max_=1, soft_max=0.05,
+        description="The ReviewQueueOverCapacity alert fires when the share stays above the limit for an hour. "
+                    "A 24 h window: hourly shares are noise at a few hundred payments an hour.")
     b.panel("heatmap", "Fraud probability distribution",
             [("sum by (le) (increase(riskstream_fraud_probability_bucket[$__rate_interval]))", "{{le}}")],
             unit="short", w=12, description="Calibrated probabilities of scored transactions (histogram buckets).",

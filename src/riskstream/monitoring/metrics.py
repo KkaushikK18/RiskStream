@@ -58,8 +58,10 @@ FEATURE_FALLBACKS = Counter("riskstream_feature_fallbacks_total",
                             "Requests that could not use Redis features, by reason", ["reason"])
 FEATURE_STORE_SECONDS = Histogram("riskstream_feature_store_read_seconds", "Redis feature read (one round trip)",
                                   buckets=STAGE_BUCKETS)
+# Labelled by policy version on purpose: an unlabelled prometheus_client gauge cannot be removed, so a policy
+# without a limit could not retract the previous policy's value. Alerts use max() over the label.
 REVIEW_QUEUE_LIMIT = Gauge("riskstream_review_queue_limit_ratio",
-                              "Share of payments the review team can handle (max_review_rate of the loaded policy); "
-                              "absent when the policy states none")
+                           "Share of payments the review team can handle (max_review_rate of the loaded policy); "
+                           "absent when the policy states none", ["policy_version"])
 MODEL_INFO = Gauge("riskstream_model_info", "Loaded model and policy versions (value is always 1)",
                    ["model_version", "policy_version", "feature_version"])

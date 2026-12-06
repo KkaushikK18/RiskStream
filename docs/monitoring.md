@@ -29,7 +29,7 @@ Start it with `docker compose --profile app --profile observability up -d`.
 | File | Purpose |
 |---|---|
 | `infrastructure/prometheus/prometheus.yml` | scrape jobs; every target has `tier: app` or `tier: infra` |
-| `infrastructure/prometheus/alerts.yml` | 4 recording rules, 22 alerts, each with `severity` and `runbook_url` |
+| `infrastructure/prometheus/alerts.yml` | 6 recording rules, 23 alerts, each with `severity` and `runbook_url` |
 | `infrastructure/prometheus/tests/alerts_test.yml` | promtool unit tests; a pytest check makes sure every alert is covered |
 | `scripts/build_dashboards.py` | generates `infrastructure/grafana/dashboards/*.json` (do not hand-edit them) |
 | `scripts/check_dashboards.py` | runs every panel query and rule against the live Prometheus; checks Grafana provisioning |
@@ -84,6 +84,7 @@ To change a dashboard: edit `scripts/build_dashboards.py`, run it, commit both. 
 | api | ApiHighErrorRate (>5% 5xx, 5m), ApiHighLatency (p95 > 250 ms, 10m), ApiLoadShedding, DatabaseErrors, DbPoolSaturated (>90%, 5m) |
 | features | OnlineStoreUnusable (10m), FeatureFallbackHigh (>20%, 10m) |
 | streaming | ConsumerBlocked (2m), FeatureConsumerStalled (>60 s), ConsumerLagHigh (>1000, 5m), OutboxBacklogStale (>60 s, 2m), DeadLetters, RedpandaUnavailablePartitions |
+| decisions | ReviewQueueOverCapacity (24 h share of REVIEW above the policy limit for 1 h, with at least 500 decisions) |
 | capacity | PostgresConnectionsHigh (>80%), RedisMemoryHigh (>85% of maxmemory), ProcessMemoryNearLimit (~85% of container limit), RedpandaDiskLow |
 
 Thresholds are set from measured local behaviour: `/v1/score` p95 about 40 ms,
@@ -110,7 +111,7 @@ Live results (2026-11-23, after replaying steps 613-614, 1,323 transactions):
 | Check | Result |
 |---|---|
 | scrape targets | 8 of 8 up (api, outbox-relay, feature-consumer, scoring-worker, redpanda, redis, postgres, prometheus) |
-| rules | 26 loaded, 0 unhealthy |
+| rules | 26 loaded, 0 unhealthy (29 and 0 after the review queue alert was added on 2026-12-06) |
 | dashboard queries | 89 queries: 79 return data, 10 empty, 0 errors. Empty ones are counters with no events yet (5xx, auth failures, dependency errors, conflicts, idempotent replays, labels, publish failures, dead letters, fallbacks) and the alert table when nothing fires |
 | Grafana | 3 dashboards provisioned in folder RiskStream; data source health OK |
 | `/v1/score` p95 | 41 ms (server side, 10 min window) |

@@ -496,3 +496,36 @@ rules engine (for example for blocklists) in front of the model.
 - **Limits:** the costs are published ranges and my assumptions, not a merchant's figures; the
   policy stays `unapproved`. The training report and bundle metadata still show the old
   PaySim-cost thresholds; the policy file is the one to use. 244 tests pass.
+---
+
+## 10. Review queue running over its limit: headroom, limit metric and alert
+
+- **Phase:** 6 follow-up (monitoring), with a policy change for IEEE-CIS.
+- **Before:** the policy planned the review queue exactly at its limit, and the live system had no
+  check on queue size.
+- **Problem:** on IEEE-CIS the queue used 2.96% of a 3% limit on validation and **3.73%** on test
+  (24% over), because fixed score cutoffs do not hold the queue size when scores shift. Analysts
+  would have faced reviews they could not clear, with nothing to say so.
+- **How the size of the fix was found (validation only):** the daily review share has std 0.59% (twice
+  random sampling noise, since fraud is bursty), its 95th-percentile day is 1.318x the mean, and it
+  rose 19% between the two halves of validation. That gives 24.1% headroom, rounded up to 25%.
+- **Change:**
+  - `review_queue_headroom` in the cost config: thresholds are planned for limit x (1 - headroom)
+    = 2.25% (IEEE-CIS policy `ieee-1.1.0`; PaySim unchanged).
+  - the policy file's limit is exposed as `riskstream_review_queue_limit_ratio`; a policy without
+    one removes the series (an unlabelled gauge could not be unset, which a test caught).
+  - alert `ReviewQueueOverCapacity`: 24-hour share above the limit for 1 hour, at least 500
+    decisions. Recording rules `riskstream:review_share:ratio24h` and `riskstream:decisions:increase24h`.
+  - dashboard panel "Review queue vs limit (24 h share)"; runbook section; ADR 0013.
+  - 5 promtool cases. Mutating the rule (dropping the volume guard, `for: 1h`, a default limit,
+    the 24 h window, or lowering the threshold) fails the tests each time. The first version of the
+    `for: 1h` test did not catch its mutation (it ran before the volume guard was met); fixed.
+- **Result (IEEE-CIS test, thresholds fixed on validation):** queue **2.79%** against the 3% limit
+  (was 3.73%). Price: 60.8% of fraud reviewed or declined (was 63.0%), cost reduction 46.0% (was
+  50.0%). Live check: 29 rules healthy, the PaySim policy's 2% limit shows in Prometheus, 2,830
+  real decisions give a 0.037% review share, and the alert expression is true or silent as expected
+  against hypothetical limits. 275 tests pass with the live services running (0 skipped).
+- **Limits:** the headroom allows a 1.33x rise in queue size; the validation-to-test rise was 1.26x,
+  so about 6% margin remained. A bigger shift still overfills the queue and the alert reports it.
+  Cutoffs that adapt to the queue are Phase 7 (they would approve more fraud during a fraud
+  spike, a trade-off to evaluate first). The cost matrix does not price an overfull queue.

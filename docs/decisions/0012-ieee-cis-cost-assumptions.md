@@ -49,9 +49,9 @@ chosen for simulated mobile money and have no basis for e-commerce card payments
 
 ## Consequences
 
-- IEEE-CIS test results under the new policy: 63.0% of fraud reviewed or declined, 5.6% of
-  payments reviewed or declined, 50.0% cheaper than approving everything under the same costs.
-- On test, review volume is 3.7% of payments against a 3% limit: thresholds fixed on validation do
-  not hold the queue size when scores shift. Production monitoring (Phase 7) has to track it.
+- With these costs and a queue planned at the full limit (policy `ieee-1.0.0`), test results were:
+  63.0% of fraud reviewed or declined, 50.0% cheaper than approving everything. The queue reached
+  3.73% of payments against its 3% limit, which led to [ADR 0013](0013-review-queue-capacity.md):
+  the current policy `ieee-1.1.0` plans the queue below the limit and the live system alerts on it.
 - Existing bundle metadata and the training report keep the PaySim-cost thresholds; the policy
   file is the one used for decisions.

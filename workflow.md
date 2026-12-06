@@ -49,7 +49,7 @@ flowchart TD
         PG -- outbox --> R[Redpanda streaming]
         R --> RD[(Redis online features)]
         RD --> K
-        K --> MON[Prometheus + Grafana<br/>22 alerts, runbooks]
+        K --> MON[Prometheus + Grafana<br/>23 alerts, runbooks]
     end
     subgraph LEFT["Phases 7-11 (planned)"]
         PG -.labels.-> DR[Drift + delayed-label monitoring]
@@ -139,7 +139,7 @@ Customer pays ──► Payment system ──POST /v1/score──► RiskStream 
 - **Prometheus** collects metrics from every service every 15 seconds.
 - **Grafana** shows three dashboards: traffic and latency, the streaming
   pipeline, and model decisions.
-- **22 alerts** watch for problems, such as Redis being down, the error rate
+- **23 alerts** watch for problems, such as Redis being down, the review queue growing past its limit, the error rate
   going above 5%, a consumer getting stuck, or memory running out. Each alert
   links to a runbook that says how to confirm the problem, how to fix it and
   how to check recovery.

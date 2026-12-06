@@ -229,6 +229,41 @@ while traffic exists.
 
 **Verify.** Fallback ratio near 0.
 
+## ReviewQueueOverCapacity
+
+**Meaning.** Over the last 24 hours more payments went to REVIEW than the policy's queue limit
+(`max_review_rate`, exposed as `riskstream_review_queue_limit_ratio`), for at least an hour. Fewer than 500
+decisions in 24 hours never alerts, and neither does a policy that states no limit. The 24-hour window
+is deliberate: an hourly share is noise at a few hundred payments an hour.
+
+**Impact.** Warning. Reviews pile up beyond what analysts can clear. Either customers wait longer for a
+decision, or the team skips reviews, which means the control stops working without anyone deciding that.
+Nothing breaks in the API.
+
+**Confirm.** *Model Serving* dashboard, panel *Review queue vs limit (24 h share)*: the share and the limit
+line. Then find what moved:
+- *Decisions / s by outcome* and *Fraud probability distribution*: did scores shift up for everyone
+  (drift, a data problem) or for a subset (an attack)?
+- *Feature source / s*: a high `postgres_fallback` share ([FeatureFallbackHigh](#featurefallbackhigh))
+  or a store that fell behind ([OnlineStoreUnusable](#onlinestoreunusable)) can change the features,
+  and so the scores.
+- `riskstream_model_info`: did the model or policy version change?
+
+**Fix.**
+1. **Short term, protect the team:** add reviewers, or re-run `tune-policy` with a lower `max_review_rate`
+   (or a larger `review_queue_headroom`). That raises the REVIEW threshold, so **more fraud is approved**;
+   the sensitivity table in the policy report states how much (for IEEE-CIS: a 1% limit stops 54% of fraud
+   amount against 61% at 3%). Decide this with the policy owner; do not change thresholds silently.
+2. **If it is an attack:** a larger queue may be the right outcome. Raise capacity instead.
+3. **If it is drift:** the model needs retraining (Phase 7) and a new policy.
+
+**Verify.** The 24-hour share is back under the limit and the alert resolves. Remember that a 24-hour
+window clears slowly: it takes up to a day after the cause ends.
+
+**Why the policy plans below the limit.** `review_queue_headroom` (25% for IEEE-CIS) keeps the planned
+queue at limit x 0.75. Measured on validation, the daily share has a standard deviation twice the random
+sampling noise, and the queue grew 19% between the two halves of validation, so a policy planned exactly
+at the limit would alert from the first day.
 ## ConsumerBlocked
 
 **Meaning.** A consumer has been retrying the same message for 2 minutes after a transient error
