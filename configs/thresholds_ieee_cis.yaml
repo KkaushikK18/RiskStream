@@ -14,7 +14,7 @@
 # These values were fixed from the sources BEFORE the policy was evaluated on validation or
 # test data, and were not changed afterwards. The `sensitivity` list shows how much each
 # uncertain number matters instead.
-policy_version: "ieee-1.0.0"
+policy_version: "ieee-1.1.0"
 owner: "unassigned (portfolio project: sourced and assumed figures, not business-approved)"
 currency: USD
 
@@ -34,8 +34,17 @@ cost_matrix:
   review_fraud_catch_rate: 0.95
 
 policy:
-  # Review queue capacity as a share of payments (2 analysts, see `derivation`).
+  # Review queue LIMIT: the most the analysts can handle, as a share of payments
+  # (2 analysts, see `derivation`). This is what the ReviewQueueOverCapacity alert compares to.
   max_review_rate: 0.03
+  # Share of the limit left unused when the thresholds are chosen, so the planned queue is
+  # limit x (1 - headroom) = 2.25%. Without it the optimizer fills the queue to the limit
+  # (2.96% of 3% on validation) and any noise or drift pushes it over (3.73% on test).
+  # Measured on VALIDATION only (scripts/review_queue_analysis.py): the daily review share
+  # varies with std 0.59% (twice the binomial 0.32%), and the 95th-percentile day is 1.318x the
+  # mean, so 1 - 1/1.318 = 24.1% headroom keeps that day within the limit; rounded up to 25%.
+  # It covers day-to-day noise only. Drift between periods is caught by the alert.
+  review_queue_headroom: 0.25
   # Threshold search resolution (quantile steps between the median score and the maximum).
   # 300 steps are ~140 payments apart here, too coarse when the useful thresholds sit in the
   # top 3-6% of scores: on validation, 1200 steps lowered cost by 1.0% and stopped several
@@ -93,6 +102,10 @@ cost_basis:
     kind: assumed
     basis: No published figure found. Unchanged from the PaySim policy. Tested at 0.80.
     sources: []
+  - parameter: review_queue_headroom
+    kind: measured (validation)
+    basis: Daily review share on the 30 validation days has std 0.59% and a 95th-percentile day 1.318x the mean, so 24.1% headroom keeps that day within the limit; rounded up to 25%. Measured by scripts/review_queue_analysis.py, validation split only.
+    sources: []
   - parameter: max_review_rate
     kind: derived (staffing)
     basis: 2 analysts x 8 h x 6 reviews per hour = 96 reviews per day, on an average of 3,245 payments per day = 2.96%, rounded to 3%. Merchants reviewed 10-15% of orders in a 2015 MRC survey; tested as a scenario.
@@ -115,6 +128,8 @@ sensitivity:
   - {name: high_margin_merchant, false_decline_amount_fraction: 0.65}
   - {name: slow_reviews, review_cost: 20.0}
   - {name: weaker_reviewers, review_fraud_catch_rate: 0.80}
+  # What the headroom costs: the earlier policy planned the queue at the full limit.
+  - {name: no_headroom, review_queue_headroom: 0.0}
   - {name: review_capacity_1pct, max_review_rate: 0.01}
   - {name: review_capacity_6pct, max_review_rate: 0.06}
   - {name: review_capacity_10pct, max_review_rate: 0.10}

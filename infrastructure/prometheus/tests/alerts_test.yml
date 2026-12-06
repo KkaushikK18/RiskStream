@@ -405,3 +405,84 @@ tests:
   - eval_time: 20m
     alertname: ApiHighLatency
     exp_alerts: []
+- name: review queue above its limit fires after a sustained hour
+  interval: 1m
+  input_series:
+  # 5% of decisions go to REVIEW against a 3% limit, 10 decisions a minute
+  - series: riskstream_decisions_total{decision="APPROVE", model_version="m1"}
+    values: 0+9.5x240
+  - series: riskstream_decisions_total{decision="REVIEW", model_version="m1"}
+    values: 0+0.5x240
+  - series: riskstream_review_queue_limit_ratio{job="api", instance="api:8000"}
+    values: 0.03x240
+  alert_rule_test:
+  # 500 decisions (the volume guard) are reached after about 50 minutes, so at 1h20m the condition has held
+  # for only about 30 minutes: pending, not firing. This is what pins the "for: 1h" requirement.
+  - eval_time: 1h20m
+    alertname: ReviewQueueOverCapacity
+    exp_alerts: []
+  - eval_time: 3h
+    alertname: ReviewQueueOverCapacity
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: 5% of payments went to manual review in 24 h, above the policy's queue limit
+        description: "The review queue is larger than the team can handle (riskstream_review_queue_limit_ratio). Scores have likely shifted since the thresholds were chosen: a fraud attack, drifting data, or degraded features."
+        runbook_url: docs/incident_runbooks.md#reviewqueueovercapacity
+- name: review queue within its limit never alerts
+  interval: 1m
+  input_series:
+  - series: riskstream_decisions_total{decision="APPROVE", model_version="m1"}
+    values: 0+9.71x180
+  - series: riskstream_decisions_total{decision="REVIEW", model_version="m1"}
+    values: 0+0.29x180
+  - series: riskstream_review_queue_limit_ratio{job="api", instance="api:8000"}
+    values: 0.03x180
+  alert_rule_test:
+  - eval_time: 2h
+    alertname: ReviewQueueOverCapacity
+    exp_alerts: []
+- name: a high review share from very few decisions is not an alert
+  interval: 1m
+  input_series:
+  # 10% review share, but only 0.05 decisions a minute (about 70 a day, under the 500 guard)
+  - series: riskstream_decisions_total{decision="APPROVE", model_version="m1"}
+    values: 0+0.045x180
+  - series: riskstream_decisions_total{decision="REVIEW", model_version="m1"}
+    values: 0+0.005x180
+  - series: riskstream_review_queue_limit_ratio{job="api", instance="api:8000"}
+    values: 0.03x180
+  alert_rule_test:
+  - eval_time: 2h
+    alertname: ReviewQueueOverCapacity
+    exp_alerts: []
+- name: a policy without a stated limit cannot trigger the queue alert
+  interval: 1m
+  input_series:
+  - series: riskstream_decisions_total{decision="APPROVE", model_version="m1"}
+    values: 0+9.4x180
+  - series: riskstream_decisions_total{decision="REVIEW", model_version="m1"}
+    values: 0+0.6x180
+  alert_rule_test:
+  - eval_time: 2h
+    alertname: ReviewQueueOverCapacity
+    exp_alerts: []
+- name: review share recording rule
+  interval: 1m
+  input_series:
+  - series: riskstream_decisions_total{decision="APPROVE", model_version="m1"}
+    values: 0+9.5x180
+  - series: riskstream_decisions_total{decision="REVIEW", model_version="m1"}
+    values: 0+0.5x180
+  promql_expr_test:
+  - expr: riskstream:review_share:ratio24h
+    eval_time: 2h
+    exp_samples:
+    - labels: 'riskstream:review_share:ratio24h'
+      value: 0.05
+  - expr: riskstream:decisions:increase24h
+    eval_time: 2h
+    exp_samples:
+    - labels: 'riskstream:decisions:increase24h'
+      value: 1200

@@ -30,7 +30,13 @@ from riskstream.config import PROJECT_ROOT, dataset_config, thresholds_config
 from riskstream.features.offline import load_features, registry_for
 from riskstream.logging_config import get_logger
 from riskstream.models.artifacts import load_bundle
-from riskstream.models.evaluation import CostMatrix, DecisionThresholds, optimize_thresholds, policy_cost
+from riskstream.models.evaluation import (
+    CostMatrix,
+    DecisionThresholds,
+    optimize_thresholds,
+    planned_queue,
+    policy_cost,
+)
 
 logger = get_logger(__name__)
 
@@ -45,7 +51,8 @@ def tune_for_scores(y: np.ndarray, p: np.ndarray, amount: np.ndarray, cfg: dict,
                     dataset: str | None = None) -> dict:
     """Baseline thresholds plus every sensitivity scenario, all on the same scores.
 
-    A scenario may override any cost_matrix field and ``max_review_rate`` (review capacity).
+    A scenario may override any cost_matrix field, ``max_review_rate`` (the queue limit) and
+    ``review_queue_headroom``. Thresholds are chosen for the planned queue, limit x (1 - headroom).
     """
     base_cm = CostMatrix(**cfg["cost_matrix"]) if "cost_matrix" in cfg else CostMatrix.from_config(dataset=dataset)
     pol = cfg["policy"]
@@ -53,12 +60,15 @@ def tune_for_scores(y: np.ndarray, p: np.ndarray, amount: np.ndarray, cfg: dict,
     for sc in cfg.get("sensitivity", [{"name": "baseline"}]):
         overrides = {k: v for k, v in sc.items() if k != "name"}
         capacity = float(overrides.pop("max_review_rate", pol["max_review_rate"]))
+        headroom = float(overrides.pop("review_queue_headroom", pol.get("review_queue_headroom", 0.0)))
         cm = CostMatrix(**(asdict(base_cm) | overrides))
-        th = optimize_thresholds(y, p, amount, cm, capacity, int(pol["threshold_grid_size"]))
+        planned = planned_queue(pol, capacity, headroom)
+        th = optimize_thresholds(y, p, amount, cm, planned, int(pol["threshold_grid_size"]))
         out = policy_cost(y, p, amount, th, cm)
-        scenarios.append({"name": sc["name"], "overrides": overrides | ({"max_review_rate": capacity}
-                                                                          if "max_review_rate" in sc else {}),
-                          "cost_matrix": asdict(cm), "max_review_rate": capacity, **out})
+        shown = overrides | {k: sc[k] for k in ("max_review_rate", "review_queue_headroom") if k in sc}
+        scenarios.append({"name": sc["name"], "overrides": shown, "cost_matrix": asdict(cm),
+                          "max_review_rate": capacity, "review_queue_headroom": headroom,
+                          "planned_review_rate": planned, **out})
     return {"scenarios": scenarios}
 
 
@@ -93,6 +103,8 @@ def run_policy_tuning(dataset: str, bundle_dir: Path) -> dict:
         "cost_basis": cfg.get("cost_basis", []),
         "cost_derivation": cfg.get("derivation"),
         "max_review_rate": cfg["policy"]["max_review_rate"],
+        "review_queue_headroom": base["review_queue_headroom"],
+        "planned_review_rate": base["planned_review_rate"],
         "tuned_on": {"dataset": dataset, "split": "val", "rows": int(len(y_val)), "fraud": int(y_val.sum())},
         "val": {k: base[k] for k in ("total_cost", "rates", "fraud_outcomes", "components",
                                      "cost_reduction_vs_approve_all", "fraud_amount_caught_share")},
@@ -100,7 +112,8 @@ def run_policy_tuning(dataset: str, bundle_dir: Path) -> dict:
                                       "cost_reduction_vs_approve_all", "fraud_amount_caught_share")},
         "sensitivity_val": [
             {k: s[k] for k in ("name", "overrides", "thresholds", "total_cost", "rates", "fraud_outcomes",
-                               "max_review_rate", "cost_reduction_vs_approve_all", "fraud_amount_caught_share")}
+                               "max_review_rate", "review_queue_headroom", "planned_review_rate",
+                               "cost_reduction_vs_approve_all", "fraud_amount_caught_share")}
             for s in tuned["scenarios"]
         ],
         "approval": {"status": "unapproved", "note": "requires sign-off by the policy owner before use"},
@@ -138,7 +151,9 @@ def render_policy_report(p: dict, is_synthetic: bool, disclaimer: str = "") -> s
           f"- Costs: fraud approved = {cm['fraud_loss_fixed']:g} + {cm['fraud_loss_amount_fraction']:g} x amount; "
           f"legitimate declined = {cm['false_decline_cost']:g} + {cm['false_decline_amount_fraction']:g} x amount; "
           f"review = {cm['review_cost']:g}; reviews stop {cm['review_fraud_catch_rate']:.0%} of fraud; "
-          f"review queue <= {p['max_review_rate']:.0%} of traffic.", "",
+          f"review queue limit {p['max_review_rate']:.1%} of traffic; thresholds planned for "
+          f"{p.get('planned_review_rate', p['max_review_rate']):.2%} "
+          f"({p.get('review_queue_headroom', 0.0):.0%} headroom).", "",
           "## Outcomes", "", "| | validation (tuning) | test (thresholds fixed) |", "|---|---:|---:|"]
     v, t = p["val"], p["test"]
     for label, key in (("approve", "approve"), ("review", "review"), ("decline", "decline")):
@@ -154,9 +169,11 @@ def render_policy_report(p: dict, is_synthetic: bool, disclaimer: str = "") -> s
         L += ["", "## Where each cost comes from", "",
               "| parameter | value | kind | basis |", "|---|---:|---|---|"]
         for b in p["cost_basis"]:
-            val = cm.get(b["parameter"], p["max_review_rate"] if b["parameter"] == "max_review_rate" else "")
+            val = {**cm, "max_review_rate": p["max_review_rate"],
+                   "review_queue_headroom": p.get("review_queue_headroom", 0.0)}.get(b["parameter"], "")
+            shown_val = val if val == '' else format(val, 'g')
             links = " ".join(f"[{i + 1}]({u})" for i, u in enumerate(b.get("sources", [])))
-            L.append(f"| `{b['parameter']}` | {val:g} | {b['kind']} | {b['basis']} {links} |")
+            L.append(f"| `{b['parameter']}` | {shown_val} | {b['kind']} | {b['basis']} {links} |")
         L += ["", f"Currency: {p.get('currency') or 'units'}. These are not this project's measurements; the policy "
               "owner (finance and fraud operations) must replace them before approval."]
     L += ["", "## Sensitivity to the cost assumptions (validation)", "",
@@ -164,12 +181,13 @@ def render_policy_report(p: dict, is_synthetic: bool, disclaimer: str = "") -> s
           "the business needs to pin that number down before the policy is trusted. Total cost is "
           "not comparable between rows (the cost matrix differs); compare rates and the cost "
           "reduction against approving everything under the same row's costs.", "",
-          "| scenario | change | queue limit | REVIEW at | DECLINE at | approve | review | decline | fraud approved | "
-          "fraud amount stopped | cost reduction vs approve-all |",
-          "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+          "| scenario | change | queue limit | planned queue | REVIEW at | DECLINE at | approve | review | decline | "
+          "fraud approved | fraud amount stopped | cost reduction vs approve-all |",
+          "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for s in p["sensitivity_val"]:
         change = ", ".join(f"{k}={v}" for k, v in s["overrides"].items()) or "none"
         L.append(f"| {s['name']} | {change} | {s.get('max_review_rate', p['max_review_rate']):.0%} | "
+                 f"{s.get('planned_review_rate', s.get('max_review_rate', p['max_review_rate'])):.2%} | "
                  f"{_th(s['thresholds']['review'])} | {_th(s['thresholds']['decline'])} | "
                  f"{_pct(s['rates']['approve'])} | {_pct(s['rates']['review'])} | {_pct(s['rates']['decline'])} | "
                  f"{s['fraud_outcomes']['approved']} | {_pct(s.get('fraud_amount_caught_share'))} | "

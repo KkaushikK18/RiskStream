@@ -50,6 +50,15 @@ Every response carries `X-Request-ID` and `X-Correlation-ID` headers.
 """
 
 
+def _set_review_queue_limit(limit: float | None) -> None:
+    """Expose the policy's review-queue limit so the over-capacity alert has something to compare to.
+    Without a stated limit the series is removed (stale values from a previous policy must not linger)."""
+    if limit is None:
+        metrics.REVIEW_QUEUE_LIMIT.clear()
+    else:
+        metrics.REVIEW_QUEUE_LIMIT.set(limit)
+
+
 def _load_model(app: FastAPI) -> None:
     state = app.state
     try:
@@ -59,6 +68,7 @@ def _load_model(app: FastAPI) -> None:
         metrics.MODEL_LOADED.set(1)
         metrics.MODEL_INFO.labels(state.model.model_version, state.model.policy.policy_version,
                                   state.model.feature_version).set(1)
+        _set_review_queue_limit(state.model.policy.review_queue_limit)
         logger.info("Loaded model %s with policy %s", state.model.model_version, state.model.policy.policy_version)
     except ModelLoadError as exc:
         state.model, state.model_error = None, str(exc)

@@ -17,6 +17,14 @@ groups:
           / clamp_min(sum(rate(riskstream_http_requests_total{route=~"/v1/.*"}[5m])), 1e-9)
       - record: riskstream:score_latency_seconds:p95_5m
         expr: histogram_quantile(0.95, sum by (le) (rate(riskstream_http_request_duration_seconds_bucket{route="/v1/score"}[5m])))
+      # Review queue pressure. A 24 h window on purpose: analysts work through a daily queue, and an hourly
+      # share is mostly noise at a few hundred payments an hour (3% of 135 payments is about 4 reviews).
+      - record: riskstream:decisions:increase24h
+        expr: sum(increase(riskstream_decisions_total[24h])) or vector(0)
+      - record: riskstream:review_share:ratio24h
+        expr: >
+          (sum(increase(riskstream_decisions_total{decision="REVIEW"}[24h])) or vector(0))
+          / (sum(increase(riskstream_decisions_total[24h])) > 0)
       - record: riskstream:feature_fallback_ratio:rate10m
         expr: >
           (sum(rate(riskstream_feature_source_total{source="postgres_fallback"}[10m])) or vector(0))
@@ -129,6 +137,21 @@ groups:
           description: "Latency is higher than normal; check riskstream_feature_fallbacks_total by reason."
           runbook_url: docs/incident_runbooks.md#featurefallbackhigh
 
+  - name: riskstream-decisions
+    rules:
+      - alert: ReviewQueueOverCapacity
+        # Silent when the loaded policy states no limit (the gauge is absent) or when fewer than 500
+        # decisions were made in 24 h: the share of a few decisions is noise. For 1 h so a single
+        # bad hour does not page anyone.
+        expr: >
+          riskstream:review_share:ratio24h > max(riskstream_review_queue_limit_ratio)
+          and riskstream:decisions:increase24h >= 500
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of payments went to manual review in 24 h, above the policy's queue limit"
+          description: "The review queue is larger than the team can handle (riskstream_review_queue_limit_ratio). Scores have likely shifted since the thresholds were chosen: a fraud attack, drifting data, or degraded features."
+          runbook_url: docs/incident_runbooks.md#reviewqueueovercapacity
   - name: riskstream-streaming
     rules:
       - alert: ConsumerBlocked

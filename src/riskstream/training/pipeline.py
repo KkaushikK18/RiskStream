@@ -56,6 +56,7 @@ from riskstream.models.evaluation import (  # noqa: E402
     binary_metrics,
     full_evaluation,
     optimize_thresholds,
+    planned_queue,
     ranking_metrics,
 )
 from riskstream.training.tuning import trial_params  # noqa: E402
@@ -255,7 +256,7 @@ def run_training(dataset: str, models: list[str] | None = None, n_trials: int | 
                     best["val_scores"], yva, mcfg["calibration"]["methods"],
                     int(mcfg["calibration"]["folds"]), seed)
                 p_val = calibrator.transform(best["val_scores"])
-                th = optimize_thresholds(yva, p_val, ava, cm, tcfg["policy"]["max_review_rate"],
+                th = optimize_thresholds(yva, p_val, ava, cm, planned_queue(tcfg["policy"]),
                                          int(tcfg["policy"]["threshold_grid_size"]))
                 ev = full_evaluation(yva, p_val, ava, th, cm, eval_cfg)
                 f1_t = best_f1_threshold(yva, p_val)

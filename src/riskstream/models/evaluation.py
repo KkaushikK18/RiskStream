@@ -113,6 +113,21 @@ class CostMatrix:
         return self.false_decline_cost + self.false_decline_amount_fraction * amount
 
 
+def planned_queue(policy_cfg: dict, max_review_rate: float | None = None, headroom: float | None = None) -> float:
+    """Review-queue share the thresholds are planned for: ``limit x (1 - headroom)``.
+
+    The limit (``max_review_rate``) is what analysts can handle. Planning the queue exactly at the
+    limit leaves no slack for noise or drift, so a policy may reserve ``review_queue_headroom``.
+    """
+    limit = float(policy_cfg["max_review_rate"] if max_review_rate is None else max_review_rate)
+    h = float(policy_cfg.get("review_queue_headroom", 0.0) if headroom is None else headroom)
+    if not 0.0 <= h < 1.0:
+        raise ValueError(f"review_queue_headroom must be in [0, 1), got {h}")
+    if not 0.0 < limit <= 1.0:
+        raise ValueError(f"max_review_rate must be in (0, 1], got {limit}")
+    return limit * (1.0 - h)
+
+
 @dataclass(frozen=True)
 class DecisionThresholds:
     review: float
