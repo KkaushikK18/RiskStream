@@ -1,0 +1,1208 @@
+# RiskStream: phase by phase
+
+This file explains the whole project in one place: what RiskStream is, what each phase built (or
+will build), how the phases connect, what each phase hands to the next, and how to demonstrate each
+one with an example. It ends with one full example of the finished system.
+
+**How to read it.**
+
+- Phases **0 to 6** and the **interlude** are complete and verified. Everything stated there was checked
+  against the repository, the tests, or a measured run. Numbers come from the reports, not from memory.
+- Phases **7 to 11** are planned. Their scope follows the roadmap and what the earlier phases already
+  prepared in the code and database. Their example workflows are marked *illustrative*: those commands
+  do not exist yet and may change. The exact scope of each phase is confirmed with you before it starts.
+- Every phase section uses the same headings, so you can jump to the same part in any phase.
+
+## Contents
+
+- [Part A: The project at a glance](#part-a-the-project-at-a-glance)
+  - [What RiskStream is](#what-riskstream-is)
+  - [How the whole system works](#how-the-whole-system-works)
+  - [Key ideas in plain language](#key-ideas-in-plain-language)
+  - [Status of every phase](#status-of-every-phase)
+  - [How the phases hand over to each other](#how-the-phases-hand-over-to-each-other)
+  - [Ground rules](#ground-rules)
+- [Part B: Completed phases](#part-b-completed-phases)
+  - [Phase 0: Workspace inspection and plan](#phase-0-workspace-inspection-and-plan)
+  - [Phase 1: Data foundation](#phase-1-data-foundation)
+  - [Phase 2: Features, models and decision policy](#phase-2-features-models-and-decision-policy)
+  - [Phase 3: The scoring service](#phase-3-the-scoring-service)
+  - [Phase 4: Streaming and online features](#phase-4-streaming-and-online-features)
+  - [Phase 5: Containers and the local environment](#phase-5-containers-and-the-local-environment)
+  - [Phase 6: Monitoring and alerting](#phase-6-monitoring-and-alerting)
+  - [Interlude: the second dataset, costs and queue capacity](#interlude-the-second-dataset-costs-and-queue-capacity)
+- [Part C: Planned phases](#part-c-planned-phases)
+  - [Phase 7: Learning from outcomes](#phase-7-learning-from-outcomes)
+  - [Phase 8: Safe model rollout](#phase-8-safe-model-rollout)
+  - [Phase 9: Load, scale and failure testing](#phase-9-load-scale-and-failure-testing)
+  - [Phase 10: AWS with Terraform](#phase-10-aws-with-terraform)
+  - [Phase 11: CI/CD and hardening](#phase-11-cicd-and-hardening)
+- [Part D: The finished project, end to end](#part-d-the-finished-project-end-to-end)
+- [Appendix: where things are](#appendix-where-things-are)
+
+---
+
+# Part A: The project at a glance
+
+## What RiskStream is
+
+RiskStream is a **fraud detection and decisioning platform** built with traditional machine learning
+(gradient-boosted trees, no deep learning). A payment system sends each payment to RiskStream *before*
+completing it. RiskStream answers in about 40 milliseconds with one of three decisions:
+
+| Decision | Meaning |
+|---|---|
+| **APPROVE** | the payment goes through |
+| **REVIEW** | the payment is held for a human analyst |
+| **DECLINE** | the payment is blocked |
+
+Around that answer sits everything a production system needs: a database that records every decision,
+a streaming pipeline that keeps account history fresh, monitoring and alerts, containers, and (in the
+phases still to come) a loop that learns from outcomes, a safe way to replace the model, load testing,
+a cloud deployment and an automated delivery pipeline.
+
+**It is a learning and portfolio project.** The engineering around the model is built the way a
+production system would be. The data is not production data:
+
+| Dataset | Used for | Honest limit |
+|---|---|---|
+| **PaySim** (simulated mobile money, 6.36M rows) | the live system: API, streaming, Redis, monitoring | its fraud is a simulator artifact, so scores near 1.0 say nothing about real fraud |
+| **IEEE-CIS** (real, anonymized e-commerce cards, 590k rows) | offline modelling with realistic numbers | not served through the API; costs are assumptions |
+| Credit Card (ULB) and BAF (bank account opening) | downloaded, **not used yet**; possible benchmark and fairness study | a different problem or no account ids |
+
+No result in this project describes real-world fraud performance, and the documents say so wherever a
+number appears.
+
+## How the whole system works
+
+```mermaid
+flowchart LR
+    subgraph offline["Offline: build a model (Phases 1-2, interlude)"]
+        D[Raw data] --> V[Validate, split by time]
+        V --> F[Point-in-time features]
+        F --> T[Train, calibrate, choose thresholds]
+        T --> B[(Model bundle + decision policy)]
+    end
+    subgraph online["Online: decide payments (Phases 3-5)"]
+        PS[Payment system] -->|POST /v1/score| API[Scoring API]
+        B --> API
+        API --> PG[(PostgreSQL: decisions, labels, outbox)]
+        PG --> RL[Outbox relay] --> K[(Redpanda)] --> FC[Feature consumer] --> R[(Redis: account history)]
+        R --> API
+    end
+    subgraph watch["Watch it (Phase 6)"]
+        API & RL & FC --> P[Prometheus: metrics, alerts] --> G[Grafana]
+    end
+    subgraph learn["Learn and release (Phases 7-8, planned)"]
+        PG -->|delayed labels| M[Monitor performance and drift]
+        M --> RT[Retrain] --> CC[Champion vs challenger]
+        CC --> SH[Shadow, canary, rollback]
+        SH --> API
+    end
+    subgraph run["Run it for real (Phases 9-11, planned)"]
+        LT[Load and failure tests] --> AWS[AWS with Terraform] --> CI[CI/CD and hardening]
+    end
+```
+
+## Key ideas in plain language
+
+| Idea | What it means here |
+|---|---|
+| **Point-in-time feature** | a feature computed only from what was known *before* the payment (earlier hours or seconds), never from the future or from the label. This prevents the model from cheating. |
+| **Chronological split** | train, validation and test are consecutive time periods, never random rows. The model is judged on the future, like a real system. |
+| **Validation vs test** | validation is used for every choice (settings, model, thresholds), so its scores are a little optimistic. Test is read once per candidate and is the honest estimate. |
+| **Calibration** | making "0.3" mean roughly a 30% chance, so thresholds and costs are meaningful. |
+| **Cost-based policy** | the REVIEW and DECLINE cutoffs are chosen to minimize expected money lost (missed fraud, wrong declines, review effort), within a review-queue limit. It is a separate versioned file, so costs can change without retraining. |
+| **Idempotent** | sending the same payment twice returns the same stored decision and never creates a second one. |
+| **Fail closed** | if the database is down, the API returns an error instead of an answer it could not record. |
+| **Transactional outbox** | the decision and a "something happened" event are saved in one database transaction, so an event exists for every decision and never for a lost one. |
+| **Online store** | Redis holds each account's recent history for fast feature lookups; if Redis is stale or down, the API computes the same features from PostgreSQL (slower, identical results). |
+| **Drift** | live data no longer looks like the training data, or the model's scores shift. |
+| **Champion / challenger** | the live model (champion) versus a candidate replacement (challenger), compared on the same recent data before anything changes. |
+| **Shadow / canary** | shadow: the challenger scores real traffic but its decisions are only recorded. Canary: it decides a small share of real traffic while being watched. |
+
+## Status of every phase
+
+| Phase | Name | Status | Headline result |
+|---|---|---|---|
+| 0 | Workspace inspection and plan | **done** | folder layout, dataset location, Polars and canonical-schema decisions |
+| 1 | Data foundation | **done** | 6,362,620 PaySim rows validated; chronological split; synthetic generator |
+| 2 | Features, models and decision policy | **done** | 34 point-in-time features; 6 trained models plus an anomaly detector; PaySim test PR-AUC 1.0000, 0.62 without the balance artifact |
+| 3 | The scoring service | **done** | FastAPI + PostgreSQL; decision in about 40 ms p95; idempotent, fail closed |
+| 4 | Streaming and online features | **done** | outbox, Redpanda, Redis store, dead letters; scored-to-Redis p95 about 0.9 s |
+| 5 | Containers and the local environment | **done** | 12 containers in 3 profiles; self-healing Redis rebuild in 199 s |
+| 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
+| Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
+| 7 | Learning from outcomes | planned | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 8 | Safe model rollout | planned | shadow, canary, rollback |
+| 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
+| 10 | AWS with Terraform | planned, **needs your explicit approval** | infrastructure as code, plan first |
+| 11 | CI/CD and hardening | planned | automated tests and delivery, security review |
+
+Current size: 25 test files, **275 tests passing** (with the live services running), 13 architecture
+decision records, 3 dashboards, 23 alert rules.
+
+## How the phases hand over to each other
+
+Each phase's output is the next phase's input. This is the chain, with the concrete artifacts:
+
+| From | Artifact handed on | Used by |
+|---|---|---|
+| Phase 0 | folder layout, dataset in `data/raw/paysim/`, Polars + canonical schema | every later phase |
+| Phase 1 | `data/interim/<ds>/transactions.parquet`, `rejected.parquet`, `manifest.json`, splits, EDA | Phase 2 features |
+| Phase 2 | feature registry (version `1.0.0`), model bundle in `models/candidates/`, policy in `models/policies/`, MLflow runs | Phase 3 serves exactly these files |
+| Phase 3 | API, PostgreSQL schema (7 tables, 3 migrations), 6.24M-row history, `outbox_events` | Phase 4 publishes the outbox |
+| Phase 4 | topics, Redis online store, replay tool, freshness rules, DLQ | Phase 5 containers run all of it |
+| Phase 5 | one image, Compose profiles, MLflow server, Prometheus and Grafana containers | Phase 6 monitors them |
+| Phase 6 | metrics, alerts, dashboards, runbooks | Phase 7 adds drift and performance to the same system |
+| Interlude | IEEE-CIS adapter and features, per-dataset costs, queue-limit metric | Phase 7 uses both datasets |
+| Phase 7 | registered challenger, evaluation records, promotion rule, monitors | Phase 8 rolls a challenger out safely |
+| Phase 8 | multi-model serving, shadow and canary records, rollback | Phase 9 load-tests it |
+| Phase 9 | measured capacity, SLOs, failure catalogue | Phase 10 sizes the cloud setup |
+| Phase 10 | Terraform code, environment definitions | Phase 11 automates delivery |
+
+## Ground rules
+
+These were set at the start and apply to every phase:
+
+- **No fabricated numbers.** Every metric is measured, and reports state their limits.
+- **No AWS resources are created without your explicit approval.**
+- **You install Python packages.** I update `requirements.txt` and ask.
+- **Each phase ends with a report:** what was implemented, files, decisions, commands, test results,
+  known issues and the next command.
+- **The test set is read once per candidate.** If it is read again, the report says so.
+- **Labels are simulated** from the datasets' own `isFraud` columns. They illustrate the process; they are
+  not real chargebacks.
+
+---
+
+# Part B: Completed phases
+
+## Phase 0: Workspace inspection and plan
+
+### Goal
+Look at what existed, settle the open choices with you, and agree a phase plan before writing code.
+
+### Status
+**Done.** No application code. The output was decisions and a layout.
+
+### Built on
+Nothing before it. Inputs were the project specification, the PaySim CSV you downloaded, and your machine
+(Windows, Python 3.14 virtual environment, 5.9 GB RAM, Docker Desktop).
+
+### What was done
+- Inspected the workspace and found the dataset.
+- Asked three questions, answered by you:
+
+  | Question | Your answer |
+  |---|---|
+  | Where should the raw CSV live? | move it to `data/raw/paysim/` |
+  | Which Python environment? | the existing virtual environment, with `requirements.txt` (you install packages) |
+  | Which dataframe library? | Polars, chosen as the best fit for 6.36M rows on a small laptop |
+
+- Fixed the folder layout that every later phase uses:
+  `configs/` (versioned settings), `src/riskstream/` (code), `tests/`, `docs/`, `data/` (git-ignored),
+  `models/` (git-ignored), `reports/`, `scripts/`, `infrastructure/`.
+- Agreed the phase plan (0 to 11) and the rule that each phase ends with a report.
+
+### Key decisions
+Polars and a canonical schema ([ADR 0001](docs/decisions/0001-polars-and-canonical-schema.md)); Pandas with
+Pandera was rejected.
+
+### Handed to the next phase
+The layout, the dataset in place, and the toolchain decisions.
+
+### Left for later
+Everything else.
+
+### Example workflow
+Check that the workspace is ready (what you would do on a fresh machine):
+
+```powershell
+python --version                       # 3.14.x
+python -m pip install -r requirements.txt
+dir data\raw\paysim                    # the PS_..._log.csv file must be here
+dir data\raw                           # ieee-cis, BAF and credit-card-fraud are here too (used later)
+```
+
+---
+
+## Phase 1: Data foundation
+
+### Goal
+Turn a raw CSV into trustworthy, validated, time-ordered data that every later step can rely on, and
+make sure no step can leak the future into the past.
+
+### Status
+**Done.**
+
+### Built on
+Phase 0: the folder layout, the PaySim file and the Polars decision.
+
+### What was built
+
+| Component | What it does | Where |
+|---|---|---|
+| Configuration | secrets and machine settings from `.env`; versioned settings from `configs/*.yaml`; paths resolved from the project root so commands behave the same from any folder | `config.py`, `configs/` |
+| Logging | readable text by default, JSON on request; every record carries request and correlation ids; sensitive fields are masked | `logging_config.py` |
+| Canonical schema | one internal transaction format (14 columns), each marked "known when scoring?" so post-transaction values can never be used by mistake | `data/schema.py` |
+| PaySim adapter | maps PaySim columns to the schema; PaySim has no transaction id, so `ps_0000000`-style ids are derived from the row position | `data/adapters/paysim.py` |
+| Validation | **structural** checks fail the dataset; **row** checks quarantine bad rows with a reason (tolerance 0.1%); **info** checks only measure | `data/validation.py`, `data/ingestion.py` |
+| EDA | class balance, fraud by type and hour, amount and balance behaviour, missing values | `data/eda.py`, `reports/eda/` |
+| Chronological split | train, validation and test are consecutive time ranges | `data/splitting.py` |
+| Synthetic generator | seeded data in PaySim's format for tests and demos; never used to report model quality | `data/synthetic_generator.py` |
+| Data dictionary | generated documentation of every column | `scripts/generate_data_dictionary.py` |
+
+### Key decisions
+- **Chronological split at steps 595 and 669** ([ADR 0002](docs/decisions/0002-chronological-split-boundaries.md)).
+  PaySim's volume collapses late in the month, so the boundaries were placed to give about 80/10/10% of the
+  *fraud cases*, even though the row shares are 98.1/0.8/1.1%. A random split was rejected because it lets
+  the model see the future.
+- **Quarantine, don't delete.** Bad rows go to `rejected.parquet` with a reason.
+
+### Results
+Verified on the real file (`data/interim/paysim/manifest.json`):
+
+| Fact | Value |
+|---|---|
+| Rows | 6,362,620; 0 rejected, 0 duplicates, 0 missing values |
+| Time | 743 hourly steps |
+| Fraud | 8,213 rows (0.1291%), only in TRANSFER and CASH_OUT |
+| Train (steps 1-595) | 6,244,474 rows (98.1%), 6,571 fraud (80.0% of fraud) |
+| Validation (596-669) | 49,620 rows (0.8%), 804 fraud (9.8% of fraud) |
+| Test (670-743) | 68,526 rows (1.1%), 838 fraud (10.2% of fraud) |
+| Destinations seen in training | 53% (validation), 54% (test) |
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| Time-based splitting by row share would have left almost no fraud in validation and test | boundaries chosen on fraud share (ADR 0002) |
+| Logic that is specific to PaySim (destination type from the id prefix, derived ids) could spread into every module | it lives only in the adapter, behind the canonical schema |
+
+### Handed to the next phase
+`data/interim/paysim/transactions.parquet`, `rejected.parquet`, `manifest.json` (with the raw file's SHA-256),
+the three split files, `split_summary.json`, and the EDA reports. The next phase reads these and nothing else.
+
+### Left for later
+Other datasets (the adapter design allows them; IEEE-CIS arrived in the interlude).
+
+### Example workflow
+```powershell
+# Fast rehearsal on generated data (seconds)
+python -m riskstream.cli generate-synthetic
+python -m riskstream.cli prepare-data --dataset synthetic
+
+# The real thing (a few minutes)
+python -m riskstream.cli prepare-data --dataset paysim
+```
+You get `reports/eda/paysim/validation_report.md` (every check with its failing-row count),
+`reports/eda/paysim/eda_summary.md`, and `data/processed/paysim/splits/split_summary.json`.
+If the file were corrupted (say, a negative amount), those rows would appear in `rejected.parquet` with
+the reason `negative_amount`, and ingestion would stop if more than 0.1% were bad.
+
+---
+
+## Phase 2: Features, models and decision policy
+
+### Goal
+Build features that use only the past, train and compare several model families fairly, calibrate the
+scores, and turn probabilities into APPROVE, REVIEW or DECLINE decisions by cost.
+
+### Status
+**Done.**
+
+### Built on
+Phase 1: the validated data and the three time splits. The split rules decide what each step may read.
+
+### What was built
+
+| Component | What it does |
+|---|---|
+| **Feature registry** (version `1.0.0`, 34 features) | each feature is declared with its source fields, formula and missing-value meaning |
+| **Point-in-time features** | transaction features, origin-balance features, and destination-account behaviour over 24 h and 168 h windows (count, sum, mean, spread, how unusual this amount is, transfer share). A transaction at hour *s* sees only hours before *s*; events in the same hour are excluded because PaySim's order inside an hour is just file position |
+| **Offline and online use one formula** | `features/derive.py` is shared, and a parity test proves the offline and online paths agree |
+| **Six trained models plus an anomaly detector** | five families (logistic regression, decision tree, random forest, XGBoost, LightGBM), a LightGBM ablation without balance features, and an Isolation Forest. Random-search tuning on validation |
+| **Imbalance handling** | training uses all fraud rows and a deterministic 10% of legitimate rows; validation and test keep the true rate |
+| **Calibration** | none, sigmoid or isotonic, picked by cross-fitted Brier score on validation |
+| **Cost-based thresholds** | REVIEW and DECLINE cutoffs that minimize expected cost within a review-queue limit |
+| **Model bundle** | `model.joblib`, `calibrator.joblib`, `metadata.json`, `feature_schema.json`, with a feature-schema hash that is checked on load, and a reload check that predictions are bit-for-bit identical |
+| **MLflow tracking** | every trial and run is logged |
+| **Separate decision policy** | `tune-policy` writes a versioned policy file for an existing model without retraining |
+
+### Key decisions
+- **Point-in-time features, destination-centric** ([ADR 0003](docs/decisions/0003-point-in-time-features.md)).
+- **Leakage exclusions and a balance ablation** ([ADR 0004](docs/decisions/0004-leakage-exclusions-and-balance-ablation.md)):
+  post-transaction balances, the destination's balances and the simulator's own `isFlaggedFraud` rule are
+  never features. A model without the balance features shows how much depends on a simulator artifact.
+- **Imbalance, calibration, thresholds** ([ADR 0005](docs/decisions/0005-imbalance-calibration-thresholds.md)).
+- **The policy is versioned separately from the model** ([ADR 0006](docs/decisions/0006-decision-policy.md)),
+  with a wrong-decline cost that grows with the amount: 25 + 2% of the amount. Review costs 5, reviewers
+  stop 95% of fraud, and the review queue is limited to 2% of payments.
+
+### Results
+First PaySim run (`reports/model_evaluation/20261120113918-paysim/report.md`, about 17 minutes on the laptop):
+
+| Model | Validation PR-AUC |
+|---|---:|
+| **LightGBM (selected)** | **0.9999** (test 1.0000: all 838 test fraud rows flagged, 62 false positives among 67,688 legitimate rows) |
+| Logistic regression | 0.9997 |
+| XGBoost, random forest | 0.9996 |
+| Decision tree | 0.9988 |
+| **LightGBM without balance features (ablation)** | **0.6222** |
+| Isolation Forest | 0.0268 |
+
+**These scores are a simulator artifact.** In 97.82% of PaySim fraud rows the amount equals the sender's whole
+balance, which never happens for legitimate transfers. Without the balance features the score falls to 0.62,
+and that is the more honest indicator. Even 0.62 describes a simulator, not real fraud.
+
+The decision policy for the selected model sends 0.11% of validation payments to REVIEW and declines 1.62%.
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| The first run used a flat wrong-decline cost of 50, so REVIEW was never chosen | cost scaled with the amount, policy separated from the model, sensitivity table added |
+| Isotonic calibration slightly lowered PR-AUC by merging scores into ties | calibration is chosen by Brier score and documented as a trade-off |
+| Validation is used for several choices, so its numbers are optimistic | reports say so; only test metrics are called estimates, and test is read once (a test enforces it) |
+
+### Handed to the next phase
+- The model bundle in `models/candidates/20261120113918-paysim-lightgbm/`.
+- The policy file in `models/policies/.../policy-2.0.0-20261120124614.json`.
+- The feature registry, whose schema hash the serving code must match.
+- MLflow runs and the evaluation report.
+
+### Left for later
+- Registering and promoting models in MLflow's registry (Phase 7).
+- An amount-aware policy, which decides by expected cost per payment instead of a probability cutoff
+  (Phase 8, where policy changes can be shadowed first).
+- Explanations of individual decisions (not built).
+
+### Example workflow
+```powershell
+python -m riskstream.cli build-features --dataset paysim     # point-in-time tables per split
+python -m riskstream.cli train --dataset paysim              # about 17 minutes; or --dataset synthetic for seconds
+python -m riskstream.cli tune-policy --dataset paysim        # thresholds, no retraining
+```
+Outputs: a report in `reports/model_evaluation/<version>/report.md` (comparison table, test results, plots),
+a bundle under `models/candidates/`, a policy under `models/policies/`, and a policy report under `reports/policy/`.
+To explain a result to someone: open the report, show the ablation row (0.62) next to the headline (0.9999),
+and say why they differ.
+
+---
+
+## Phase 3: The scoring service
+
+### Goal
+Expose the model as a service that other systems can call, store every decision safely, and never answer
+in a way it could not record.
+
+### Status
+**Done.**
+
+### Built on
+Phase 2: the model bundle, the policy file and the feature registry (the service refuses a model whose
+feature-schema hash does not match).
+
+### What was built
+
+| Component | What it does |
+|---|---|
+| **FastAPI service** | synchronous handlers in a thread pool (16 threads) |
+| **Request protection** | request id, 16 KB body limit, load shedding above 64 in-flight requests, API-key authentication, per-key rate limit (200 per second, burst 400), strict validation |
+| **API keys with roles** | stored only as SHA-256 hashes; roles `scorer`, `reader`, `labeler` |
+| **PostgreSQL storage** | 7 tables (below), Alembic migrations, two database roles: an owner for migrations, and an application role with no DELETE or DDL |
+| **Idempotency** | the same `transaction_id` with identical content returns the stored decision (200); different content is a conflict (409) |
+| **Fail closed** | if the database or model is unavailable the API returns 503; it never makes an unrecorded decision |
+| **Transactional outbox** | the transaction, prediction and an event row are committed together |
+| **History seeding** | `seed-history` loaded 6.24M historical rows (647 s) so behavioural features match training conditions |
+| **Parity checks** | `check-serving-parity` scores dataset rows through the service and compares them with the offline features |
+| **Labels endpoint** | records the known outcome with its source and the time it became available; never overwrites |
+
+Database tables:
+
+| Table | Purpose |
+|---|---|
+| `transactions` | every scored payment (masked on read) |
+| `predictions` | probability, decision, model and policy versions, feature source; unique per (transaction, **role**) |
+| `labels` | known outcomes, with `available_at` for delayed-label analysis |
+| `outbox_events` | events waiting to be published |
+| `model_deployments` | which model and policy each instance activated |
+| `model_evaluations` | champion vs challenger results (created now, written from Phase 7) |
+| `audit_events` | traceable events such as model loads |
+
+Endpoints are documented in [docs/api.md](docs/api.md): `POST /v1/score`, `GET /v1/transactions/{id}`,
+`GET /v1/predictions`, `GET /v1/model`, `POST /v1/labels`, `/health/live`, `/health/ready`, `/metrics`.
+
+### Key decisions
+[ADR 0007](docs/decisions/0007-inference-service-design.md): synchronous handlers in a thread pool (an async
+database layer was rejected as unneeded complexity at this scale); fail closed; idempotent by id plus a hash of
+the request; the transactional outbox instead of writing to a broker inside the request.
+
+### Results
+- Decision latency about 35 to 40 ms at the 95th percentile, measured later by Prometheus.
+- Serving parity: 0 mismatches between the service's features and the offline features on 11,805 PaySim
+  transactions.
+- 130 tests passing at the end of the phase.
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| The first database migration hung: `localhost` resolved to IPv6 first and each connection waited 5 seconds | the services use `127.0.0.1` |
+| Parity checks left scored rows behind, which broke repeating them | parity runs inside a rolled-back transaction by default (`--commit` keeps rows) |
+| Demos could not reuse a step that was already scored | `delete-scored` (needs `--yes`) and `history-status` (finds the next step and any gap) |
+| Features at serving time need history, and an empty database makes every account look new | the 6.24M-row backfill and a step index (migration 0002) |
+
+### Handed to the next phase
+A working API, the schema with `outbox_events` filling up with one event per decision, and a stored history
+the streaming layer can reuse. The `predictions.role` column and the `model_deployments` and
+`model_evaluations` tables were created now on purpose, for Phases 7 and 8.
+
+### Left for later
+- Faster feature lookups than PostgreSQL queries (Phase 4).
+- Serving more than one model, and shadow predictions (Phase 8).
+- Per-process rate limits are approximate across several copies; real capacity is unmeasured (Phase 9).
+
+### Example workflow
+```powershell
+docker compose up -d postgres
+python -m riskstream.cli db-upgrade
+python -m riskstream.cli create-api-key --name demo --roles scorer,reader,labeler   # prints the key once
+python -m riskstream.cli serve                                                       # http://127.0.0.1:8000/docs
+
+$key  = Get-Content secrets\demo_api_key.txt
+$body = @{ transaction_id="demo-1"; timestamp="2026-01-25T10:30:00Z"; type="TRANSFER"; amount=4500;
+           orig_account_id="C1231006815"; orig_balance_before=4500;
+           dest_account_id="C553264065"; dest_type="CUSTOMER" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/score -Headers @{ "X-API-Key" = $key } `
+                  -ContentType "application/json" -Body $body
+```
+You get `fraud_probability`, `decision`, `risk_level`, the model and policy versions and the timings. Send the
+same request again: it returns 200 with `idempotent_replay: true` and the same decision. Change the amount but
+keep the id: 409. Stop PostgreSQL: 503, and no decision is made.
+
+---
+
+## Phase 4: Streaming and online features
+
+### Goal
+Keep each account's recent history fresh within about a second, without making the API wait for the
+database, and make sure no event is lost or counted twice.
+
+### Status
+**Done.**
+
+### Built on
+Phase 3: the outbox rows written with every decision, the PostgreSQL history, and the idempotent API.
+
+### What was built
+
+| Component | What it does |
+|---|---|
+| **Outbox relay** | reads unpublished outbox rows (`FOR UPDATE SKIP LOCKED`, so several relays can run) and publishes them to Redpanda; marks them only after the broker confirms |
+| **Redpanda topics** | `transactions.ingested`, `.scored`, `.labeled`, `.dlq`; 6 partitions each; keyed by destination account so one account's events stay in order |
+| **Feature consumer** | applies each scored event to Redis in one atomic Lua script that also records the event id, so redelivery is ignored |
+| **Redis online store** | per-account window buckets and lifetime statistics (32,768 packed hashes), about 289 MB for the full PaySim history, no persistence, `noeviction` |
+| **Freshness rules** | the API uses Redis only while relay and consumer heartbeats are recent, the backlog and lag are small and Redis answers within 50 ms; otherwise it falls back to PostgreSQL with identical feature logic |
+| **Scoring worker** | reads `transactions.ingested` and calls `POST /v1/score` |
+| **Replay tool** | publishes dataset transactions as a live stream; `--barrier` waits for each hour to be applied before sending the next |
+| **Dead-letter queue** | messages that can never succeed (permanent errors) go to `transactions.dlq`; transient errors block and retry instead |
+| **Bootstrap** | rebuilds Redis from a PostgreSQL snapshot |
+
+### Key decisions
+[ADR 0008](docs/decisions/0008-streaming-and-online-store.md): an outbox relay with at-least-once delivery plus
+deduplication downstream, because exactly-once across PostgreSQL, Redpanda and Redis does not exist. Change data
+capture (Debezium) was rejected as too heavy for this scale. Redis persistence was rejected because a restored
+snapshot could disagree with committed stream offsets.
+
+### Results
+- Scored payment reaches Redis in about 0.17 s (median) and 0.9 s (95th percentile). This was measured after the phase, in Phases 5 and 6, at low request rates (not a load test).
+- End to end: 0 mismatches between Redis-served features and offline features.
+- Failure tests, all live:
+
+  | Failure | What happened |
+  |---|---|
+  | Redis paused | 865 requests scored with the PostgreSQL fallback, none lost; the consumer applied its backlog on recovery |
+  | Feature consumer killed | the API noticed within seconds and fell back; 14 pending events applied after restart |
+  | Redelivery | 12,739 duplicate events skipped by event id |
+  | Poison message | went to the DLQ, the stream continued |
+
+- 184 tests passing at the end of the phase.
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| A dead consumer was not detected quickly enough | the relay now measures lag and progress from the broker, so a dead consumer is noticed even though it cannot report |
+| After Docker restarted, Redis was empty and the status showed `not_bootstrapped` | the rebuild became automatic in Phase 5 |
+| Events from one hour could reach Redis after the next hour was scored in a fast simulation | `replay --barrier` |
+
+### Handed to the next phase
+All processes (API, relay, consumer, worker, replay), the topics, the Redis store and the freshness rules,
+running as separate terminals that Phase 5 puts into containers. Prometheus metrics for each process already exist.
+
+### Left for later
+- Real throughput and the scaling limit (Phase 9). Latency here is measured at low rates only.
+- A known window of up to 15 seconds after a consumer dies in which requests may use slightly stale history
+  (documented in [docs/streaming.md](docs/streaming.md); impossible to hit with real hourly time).
+
+### Example workflow
+```powershell
+docker compose --profile app up -d
+python -m riskstream.cli history-status --dataset paysim            # prints next_step, e.g. 620
+python -m riskstream.cli replay --dataset paysim --from-step 620 --steps 1 --rate 100 --barrier
+python -m riskstream.cli stream-status                              # backlog, lag, topic sizes, store verdict
+python -m riskstream.cli verify-predictions --dataset paysim --from-step 620 --to-step 620
+```
+`replay` publishes the hour's payments, the worker scores them, the relay publishes the events, the consumer
+updates Redis, and the barrier moves on only after that. `verify-predictions` compares what the API used with
+the offline features and reports mismatches (expected: 0).
+To show resilience: `docker pause riskstream-redis-1`, replay another hour, and watch every request still get
+a decision with `feature_source = postgres_fallback`; `docker unpause riskstream-redis-1` and it recovers.
+
+---
+
+## Phase 5: Containers and the local environment
+
+### Goal
+Run the whole system from one command, on one laptop, and let it recover by itself.
+
+### Status
+**Done.**
+
+### Built on
+Phases 3 and 4: every process that was a terminal command is now a container.
+
+### What was built
+
+| Component | What it does |
+|---|---|
+| **One application image** | `python:3.14-slim`, non-root user, 1.73 GB; the API, relay, consumer, worker, migrations and MLflow all use it |
+| **Compose profiles** | `app`, `observability`, `mlflow`: start only what fits in memory |
+| **MLflow server** | experiment tracking on a PostgreSQL database `mlflow`, artifacts served through the server |
+| **Self-healing Redis** | the feature consumer rebuilds Redis from PostgreSQL when it is empty, and exits with code 3 so the container restarts if the store disappears while running |
+| **Prometheus and Grafana** | started here with the data source only; dashboards and alerts came in Phase 6 |
+| **Limits and ports** | per-container memory limits; every port bound to `127.0.0.1` |
+
+### Key decisions
+[ADR 0009](docs/decisions/0009-local-container-environment.md): one image for everything; profiles instead of an
+always-on stack because the laptop has about 1 GB free; no Kubernetes before AWS.
+
+### Results
+- First build 790 s, cached rebuild 16 s.
+- The containerized pipeline scored 3,890 payments with 132,260 features that matched the offline features
+  exactly (0 mismatches).
+- Redis rebuilt itself after a restart with no manual step: **562 s at first, 199 s after the faster-bootstrap
+  work** (bootstrap itself 517 s down to 121 s, peak memory 851 MB).
+- 188 tests at the end of the phase, 209 after the follow-ups below.
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| MLflow was killed for memory at both 512 MB and 1 GB | its server-side job runner (which started about 9 extra processes) is not used here and was switched off |
+| The first faster bootstrap used all 1.5 GB and was killed | the work is split into 8 groups; peak 851 MB |
+| A killed rebuild left a 30-minute lock that blocked recovery | the lock is a 30-second lease renewed every 10 seconds |
+| Kafka tests leaked 12 topics per run and filled Redpanda | test topics use exact timestamped names, are cleaned up reliably, and leftovers older than 10 minutes are removed safely; Redis database 0 is never touched |
+
+### Handed to the next phase
+A reproducible environment with every service reporting metrics, which is what Phase 6 monitors. The commands to
+start it are in [docs/local_environment.md](docs/local_environment.md).
+
+### Left for later
+This is local only. Nothing runs in the cloud; a real deployment is Phases 10 and 11.
+
+### Example workflow
+```powershell
+docker compose build
+docker compose --profile app --profile observability --profile mlflow up -d
+docker compose --profile app --profile observability --profile mlflow ps       # about 12 containers
+
+# self-healing demo: wipe Redis and watch it rebuild
+docker compose restart redis
+docker compose logs -f feature-consumer                                         # exits (code 3), restarts, rebuilds
+curl.exe -s http://127.0.0.1:8000/health/ready                                  # degraded, then ready
+docker compose --profile "*" down                                               # stop everything (data kept)
+```
+URLs: API http://127.0.0.1:8000/docs, MLflow http://127.0.0.1:5000, Prometheus http://127.0.0.1:9090,
+Grafana http://127.0.0.1:3000.
+
+---
+
+## Phase 6: Monitoring and alerting
+
+### Goal
+Know when something is wrong before a user does, and know what to do about it.
+
+### Status
+**Done.**
+
+### Built on
+Phase 5: containers whose processes already expose Prometheus metrics, plus Prometheus and Grafana.
+
+### What was built
+
+| Component | What it does |
+|---|---|
+| **Alert rules** | 23 alerts and 6 recording rules in `infrastructure/prometheus/alerts.yml`, each with a severity and a link to its runbook |
+| **Redis and PostgreSQL exporters** | server-side health (memory, connections, up or down); PostgreSQL uses a statistics-only role |
+| **New API metrics** | whether Redis features are usable and why, database pool capacity |
+| **Three Grafana dashboards** | API and Infrastructure, Streaming and Online Features, Model Serving; generated by a script so they are reviewable and tested |
+| **Runbooks** | one section per alert: meaning, impact, how to confirm, how to fix, how to verify |
+| **JSON logs with service identity** | `service`, `instance`, `environment` on every line |
+| **Tests** | promtool unit tests for every alert; Python tests that dashboards match their generator, every query uses a known metric, and every alert has a runbook |
+
+### Key decisions
+[ADR 0010](docs/decisions/0010-observability.md): official exporters instead of custom collectors; exporter timeouts
+below the scrape timeout so a hung dependency reports "down"; freshness exported by the API itself with the same
+function the scoring path uses; dashboards generated, not hand-edited.
+
+### Results
+- Live check: 8 of 8 targets up, all rules healthy, every dashboard query returns without error, 3 dashboards loaded.
+- Failure drills worked as designed: pausing Redis fired `RedisDown` after 1 minute and `OnlineStoreUnusable`
+  after 10; stopping the relay fired `ServiceDown`; all cleared after recovery.
+- 232 tests at the end of the phase.
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| The PostgreSQL exporter reported "down" while PostgreSQL was healthy | the monitoring role was not allowed to connect to the database; granted, and a test checks every login role |
+| A paused Redis did not fire `RedisDown` | the exporter waited 15 s but a scrape is limited to 5 s, so the metric vanished; exporter timeouts are now 2 s |
+| Ratio graphs were blank without errors | a missing error counter made the ratio empty; rules use `or vector(0)` |
+| Dashboard screenshots showed `p95 = 1.9 s` while idle, two boxes for one value, and a decisions graph that looked like all REVIEW | percentiles hidden below 20 requests, stats read the current value, one series per stat, decisions not stacked, fixed axis ranges, `ApiHighLatency` ignores very low traffic |
+| A first request after 40 idle minutes took 1.1 s | the Docker VM was swapping; not a code fault, documented |
+
+### Follow-up inside this phase: the review queue
+The review-queue work (below, in the interlude) added the 23rd alert, a dashboard panel and a runbook section.
+
+### Handed to the next phase
+Metrics, alerts, dashboards and runbooks that Phase 7 extends with drift and labelled performance. The
+Prometheus alert for the review queue already compares live traffic with a limit read from the policy.
+
+### Left for later
+- Model quality over time: labelled performance and data drift (Phase 7).
+- Notification routing (Slack, PagerDuty). Locally, alerts appear in Prometheus and Grafana only; routing is a
+  deployment concern (Phases 10 and 11).
+- Load-test numbers for thresholds that are currently set from low-rate measurements (Phase 9).
+
+### Example workflow
+```powershell
+docker compose --profile app --profile observability up -d
+python scripts\check_dashboards.py            # targets, rules, every panel query, Grafana provisioning
+docker run --rm -v "${PWD}\infrastructure\prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 test rules /p/tests/alerts_test.yml
+
+# a failure drill
+docker pause riskstream-redis-1               # about 1 min: RedisDown fires; about 10 min: OnlineStoreUnusable
+docker unpause riskstream-redis-1             # alerts clear within a minute
+```
+Open http://127.0.0.1:9090/alerts and Grafana (folder RiskStream). For any alert, open its section in
+[docs/incident_runbooks.md](docs/incident_runbooks.md) and follow it.
+
+---
+
+## Interlude: the second dataset, costs and queue capacity
+
+This work sits between Phase 6 and Phase 7. It is not a numbered phase, but Phase 7 depends on it.
+
+### Goal
+Replace "the model scores 0.9999 on a simulator" with a realistic number, and make the decision policy and
+review queue defensible.
+
+### Status
+**Done**, offline only.
+
+### Built on
+Phases 1 and 2 (the same pipeline ideas), Phase 6 (the alerting system for the queue).
+
+### What was built
+
+| Part | What it does |
+|---|---|
+| **IEEE-CIS pipeline** | its own adapter, validation, EDA and day-based split (days 0-120 / 121-150 / 151-181, 71 / 14 / 15% of rows); the training, calibration, policy and bundle code is reused |
+| **Features** (`ieee-1.1.0`, 442) | Vesta's columns, frequency-coded categories learned from training rows only, and per-client history; a model that uses none of our history features was selected |
+| **Behaviour-feature investigation** | the first version made validation *worse*; a validation-only experiment found the card-group features harmful, removed them, and showed per-client "novelty" features add nothing |
+| **Sourced cost assumptions** | per-dataset costs, each marked sourced, derived, measured or assumed, with links; 11 sensitivity scenarios; checked by tests |
+| **Review-queue capacity** | thresholds are planned for 75% of the queue limit; the limit is a live metric; `ReviewQueueOverCapacity` alerts when the 24-hour share stays above it |
+
+### Key decisions
+[ADR 0011](docs/decisions/0011-ieee-cis-offline-dataset.md) (IEEE-CIS offline only),
+[ADR 0012](docs/decisions/0012-ieee-cis-cost-assumptions.md) (costs),
+[ADR 0013](docs/decisions/0013-review-queue-capacity.md) (queue). IEEE-CIS is **not** served through the API:
+that would need a new request format and online features, and is better done after Phase 8.
+
+### Results
+
+| IEEE-CIS | Validation | Test |
+|---|---:|---:|
+| Selected model PR-AUC | 0.624 | **0.556** (ROC-AUC 0.910) |
+| Earlier feature version (1.0.0) | 0.595 | 0.530 |
+| Fraud reviewed or declined | 63.3% | 60.8% |
+| Review queue against a 3% limit | 2.21% | 2.79% (was 3.73% before headroom) |
+| Cost reduction vs approving everything | 53.9% | 46.0% |
+
+The test set has been read **twice** (once per feature version); this is stated wherever the number appears.
+
+### Problems found and how they were solved
+| Problem | Solution |
+|---|---|
+| Joining identity data reordered the rows (2,332 time-order violations) | `maintain_order="left"`, plus a regression test |
+| Our history features lowered validation PR-AUC | validation-only experiments with confidence intervals; card-group features removed; the feature set became a tuned choice |
+| Costs were PaySim's, with no basis for e-commerce | sourced and derived costs, with the weakest numbers flagged |
+| The threshold search grid was too coarse at 3.5% fraud | 1,200 steps, chosen on validation |
+| The review queue was 3.73% against a 3% limit on test | headroom measured on validation, a live limit metric and an alert |
+
+### Handed to the next phase
+Both datasets ready for drift and retraining; costs and a queue limit that monitoring can compare with; the
+unresolved idea of capacity-aware cutoffs; and a clean-estimate problem (the IEEE-CIS test set was read twice)
+that new labelled periods will solve.
+
+### Left for later
+IEEE-CIS online; Credit Card and BAF datasets; real merchant costs (the policy stays `unapproved`).
+
+### Example workflow
+```powershell
+$env:MLFLOW_TRACKING_URI = "sqlite:///$($PWD -replace '\\','/')/mlflow.db"   # when the MLflow container is off
+python -m riskstream.cli prepare-data   --dataset ieee_cis    # 27 s
+python -m riskstream.cli build-features --dataset ieee_cis    # 14 s
+python -m riskstream.cli train          --dataset ieee_cis    # about 55 min, stop Docker first (peak 2.5 GB)
+python -m riskstream.cli tune-policy    --dataset ieee_cis    # policy ieee-1.1.0 with 12 scenarios
+python scripts\review_queue_analysis.py --dataset ieee_cis --bundle models\candidates\20261124083727-ieee_cis-lightgbm_no_behavior
+```
+Read `docs/ieee_cis.md` for the results and `reports/policy/` for the sensitivity table.
+
+---
+
+# Part C: Planned phases
+
+> **Scope note.** These phases follow the roadmap in the README and the hooks already built into the code and
+> database. They are plans, not promises of exact commands or numbers. Before each phase starts, its scope and
+> the open decisions are confirmed with you. Example workflows below are **illustrative**: the commands marked
+> *(planned)* do not exist yet.
+
+## Phase 7: Learning from outcomes
+
+### Goal
+Keep the model correct after it is deployed: measure real performance once labels arrive, detect when data or
+scores shift, retrain, and replace the live model only when a candidate is clearly better.
+
+### Status
+Planned. **Next phase.**
+
+### Built on
+
+| From | What Phase 7 uses |
+|---|---|
+| Phase 3 | `POST /v1/labels`, the `labels` table with `available_at`, the `model_evaluations` table (created for this phase), `model_deployments` and `audit_events` |
+| Phase 4 | the `transactions.labeled` topic and the replay tool that produces a realistic stream |
+| Phase 5 | the MLflow server, whose model registry is not used yet |
+| Phase 6 | Prometheus, Grafana, the alert and runbook pattern, and the review-queue limit metric |
+| Interlude | IEEE-CIS (182 days, ideal for time-ordered drift and retraining), the sourced cost policy, and the open question of capacity-aware cutoffs |
+| Phase 2 | the training pipeline and the policy tuning, which retraining calls |
+
+### What will be built
+
+| Part | What gets built | Done when |
+|---|---|---|
+| **1. Delayed labels** | the true label is held back and sent later through `POST /v1/labels` with a random delay (days to weeks) to imitate chargebacks | a replay produces labels that arrive late, are stored once, and link to the right predictions |
+| **2. Real performance tracking** | precision, recall and cost per scoring week, **only for payments old enough for their labels to have matured**; a calibration check (predicted vs observed rate); review queue share against its limit | a dashboard panel shows performance by week, and a test proves unmatured payments are excluded |
+| **3. Drift monitoring** | recent traffic compared with the training data: per-feature drift, score distribution, decision mix, then label drift; reports in `reports/drift/`; summary numbers in Prometheus with an alert | injected drift is flagged and a clean window is not |
+| **4. Retraining pipeline** | a scheduled Prefect flow: pick the latest matured window, build features, train, calibrate, tune the policy, evaluate, register the result in MLflow as a challenger | one command runs it end to end and leaves a registered challenger with its reports |
+| **5. Champion/challenger** | a promotion rule written **before** any comparison; the result recorded in `model_evaluations` | a better challenger is promoted, a worse or equal one is rejected, both tested |
+
+**The promotion rule (proposed).** On the same most recent matured data, the challenger is promoted only if:
+its PR-AUC is higher with a paired-bootstrap 95% interval above zero; its policy cost is no worse; its
+calibration is not worse beyond a stated tolerance; its review queue stays inside the limit; and its latency and
+size are acceptable. Promotion moves a registry alias and writes a `model_deployments` row, and needs a human
+approval step and an `approved` policy (today's policies are `unapproved`).
+
+**Carried from the interlude: capacity-aware cutoffs.** A cutoff that adapts to hold the queue near its limit
+approves more fraud exactly when fraud is rising. So it is built as a *challenger policy* and compared with the
+fixed cutoff on later IEEE-CIS weeks, reporting both the queue size and the fraud stopped, before anyone decides.
+
+### How the work is split between datasets
+- **PaySim, live pipeline:** shows the plumbing end to end (labels, monitoring, flows). PaySim's fraud is easy, so
+  models barely differ and it cannot show whether a challenger is truly better.
+- **IEEE-CIS, offline:** its days 0-181 are replayed in time order: train on early days, monitor on later weeks.
+  This is where drift, retraining and champion/challenger give meaningful results, and where the test set gets
+  a clean second life through new labelled periods.
+
+### Handed to the next phase
+A registered challenger model, its evaluation record in `model_evaluations`, a promotion decision with its
+evidence, the label pipeline, and the performance, drift and queue monitors. Phase 8 uses the monitors as
+the guardrails for a canary.
+
+### Left for the next phase
+Serving two models live at once, shadow scoring, canary traffic, rollback, and the amount-aware policy.
+
+### Risks and open decisions
+- **Python 3.14 compatibility** of Evidently and Prefect is checked first. If one does not install, drift falls
+  back to our own PSI and KS checks (PSI is already used in the review-queue and feature scripts) and flows run
+  without Prefect.
+- **Memory:** about 0.7 GB is free with everything running; a Prefect server container may not fit.
+- **Simulated labels** are not real chargebacks. Nothing in Phase 7 says how well this works on real fraud.
+- **Decisions needed from you:** (1) add `evidently` and `prefect` to `requirements.txt` for you to install;
+  (2) run flows without a Prefect server, or add a server container; (3) fixed or random label delay.
+  Proposed defaults: yes, no server, random.
+
+### Example workflow *(illustrative; commands marked planned do not exist yet)*
+```powershell
+# 1. replay a stretch of traffic; labels are held back
+python -m riskstream.cli replay --dataset paysim --from-step <next> --steps 24 --rate 100 --barrier
+
+# 2. the labels arrive later, with random delays (planned)
+python -m riskstream.cli send-labels --dataset paysim --delay-days 1-30 --seed 7
+
+# 3. look at real performance on matured payments, and at drift (planned)
+python -m riskstream.cli monitor-performance --dataset paysim --by week
+python -m riskstream.cli drift-report --dataset ieee_cis --reference train --current "days 151-181"
+
+# 4. a drift alert fires, or the schedule triggers: retrain and compare (planned)
+python -m riskstream.cli run-flow retrain --dataset ieee_cis
+python -m riskstream.cli compare-models --champion <live> --challenger <new> --window matured-latest
+
+# 5. promote only if the rule passes, with a human approval (planned)
+python -m riskstream.cli promote-model --challenger <new> --approved-by kaushik
+```
+What you would see: a Grafana panel of precision and recall by week, a drift report with the drifted
+features listed, a `model_evaluations` row (`passed: true or false`, with the numbers), and the registry
+alias `champion` moving only when the rule passes.
+
+---
+
+## Phase 8: Safe model rollout
+
+### Goal
+Replace the live model, or its decision policy, without risking real payments: try it silently first, then on a
+small share of traffic, and be able to undo it within minutes.
+
+### Status
+Planned.
+
+### Built on
+
+| From | What Phase 8 uses |
+|---|---|
+| Phase 3 | `predictions.role` (unique per transaction and role, so a shadow prediction cannot overwrite the champion's), `model_deployments` (activate and deactivate), `audit_events` |
+| Phase 7 | the registered challenger, the promotion record, and the performance, drift and queue monitors |
+| Phase 6 | the alert system, which becomes the canary's safety net |
+| Phase 2 / ADR 0006 | the deferred amount-aware policy, which is rolled out as a policy change |
+
+### What will be built
+- **Multi-model serving:** the API loads the champion and, optionally, a challenger by registry alias. Every
+  request is still answered by the champion.
+- **Shadow mode:** the challenger scores the same request and its prediction is stored with `role = shadow`
+  without affecting the response, its latency or its failure behaviour (a failing shadow model must never fail a
+  payment).
+- **Shadow analysis:** agreement rate with the champion, score and decision distributions, would-be review queue,
+  and, once labels mature, would-be performance and cost.
+- **Canary:** a deterministic share of traffic (for example 1%, then 5%, 25%, 100%) is decided by the challenger,
+  chosen by hashing the account or transaction id so the same payment always takes the same path.
+- **Guardrails and rollback:** if the error rate, latency, review-queue share or score distribution moves outside
+  limits, the system returns to the champion. A manual rollback command exists too. Every change is a
+  `model_deployments` row and an `audit_events` entry.
+- **Policy rollout:** the amount-aware policy goes through the same shadow and canary steps.
+- **Runbook and dashboard** for releases and rollbacks.
+
+### Handed to the next phase
+A release procedure with records, multi-model serving and a tested rollback. These add load and new failure modes,
+which Phase 9 measures.
+
+### Left for the next phase
+How much traffic the system can take, how it behaves when parts fail during a rollout, and how to scale it.
+
+### Risks and open decisions
+- Memory: two models loaded at once in a 768 MB API container; model size matters (the IEEE-CIS LightGBM is about
+  14 MB serialized).
+- Whether IEEE-CIS is served live at this point (needs a new request format and online features); proposed:
+  only after the PaySim rollout works.
+
+### Example workflow *(illustrative)*
+```powershell
+python -m riskstream.cli deploy --challenger <new> --mode shadow                 # (planned)
+python -m riskstream.cli rollout-status                                          # agreement, queue, latency (planned)
+python -m riskstream.cli deploy --challenger <new> --mode canary --percent 5     # (planned)
+# an alert fires, or you decide it is not good enough:
+python -m riskstream.cli rollback                                                # (planned) back to the champion
+```
+What you would see: two lines on a Grafana panel (champion and challenger), the canary share rising in steps,
+`model_deployments` showing which version was active when, and after a rollback the next score response
+carrying the champion's `model_version` again.
+
+---
+
+## Phase 9: Load, scale and failure testing
+
+### Goal
+Replace "it was fast at low rates" with measured limits, and find out what breaks first.
+
+### Status
+Planned.
+
+### Built on
+Phase 8 (the full serving setup, with two models), Phase 6 (alerts and dashboards to observe the tests), Phase 5
+(Compose, which can run several API copies), and Phase 4 (consumers that scale up to the 6 partitions).
+
+### What will be built
+- **Load tests** (k6 or Locust): steady load, ramp, spike and a long soak, measuring p50, p95 and p99 latency,
+  throughput, error rate and the point where the service saturates.
+- **Bottleneck analysis:** which resource limits it first (CPU, the database pool, PostgreSQL writes, Redis, the
+  consumer), using the dashboards already built.
+- **Scaling experiments:** one, two and three API copies behind a load balancer; consumers up to the partition
+  count; database connection pooling; and what the idempotency rules do across copies.
+- **Failure injection:** kill or pause each dependency, add latency, send poison messages, fill the disk, restart
+  during load. For each, record what the alerts did and whether the runbook worked.
+- **SLOs and thresholds from measurements:** today's alert thresholds come from low-rate measurements; they are
+  re-set from the results.
+- **A capacity report:** measured numbers, the bottleneck list, and a sizing guide.
+
+### Handed to the next phase
+Capacity numbers, SLOs, a failure catalogue and a sizing guide for the cloud setup.
+
+### Left for the next phase
+Running it somewhere other than one laptop.
+
+### Risks and open decisions
+Results describe this laptop only (a limited Docker VM). They are extrapolated to the cloud with care and labeled
+as estimates, not claims.
+
+### Example workflow *(illustrative)*
+```powershell
+k6 run load\score_ramp.js --vus 50 --duration 10m                  # (planned) ramp to saturation
+docker compose --profile app up -d --scale api=3                   # (planned setup with a load balancer)
+docker stop riskstream-redis-1                                     # inject a failure during the test
+python scripts\capacity_report.py                                  # (planned) numbers into reports/load_testing/
+```
+What you would see: a latency-versus-throughput curve with the knee marked, the alerts that fired during the
+failure, and a table "failure, detection time, behaviour, runbook worked".
+
+---
+
+## Phase 10: AWS with Terraform
+
+### Goal
+Describe the whole system as code so it can be created, reviewed and destroyed repeatably in the cloud.
+
+### Status
+Planned. **No AWS resources will be created without your explicit approval.** The order is: design, cost
+estimate, `terraform plan` for you to read, and only then an approved apply.
+
+### Built on
+Phase 9 (the capacity numbers and the sizing guide), Phase 5 (the container image and the service layout), Phase 6
+(metrics and alerts), and the Phase 3 database roles.
+
+### What will be built
+- **Terraform modules**, typical choices rather than decisions: a network with private subnets, a container
+  registry, container hosting (ECS on Fargate or EKS), a managed PostgreSQL (RDS), a managed Redis (ElastiCache),
+  a Kafka-compatible broker (managed Kafka, or a single Redpanda instance to control cost), object storage for
+  model files, a secrets store, a load balancer, and IAM with least privilege.
+- **Monitoring in the cloud:** managed Prometheus and Grafana, or the same tools hosted.
+- **Cost controls:** a cost estimate before anything is applied, a budget alert, a small footprint, and a one-command
+  teardown.
+- **Environments:** a minimal one for demonstration, defined with variables.
+
+### Handed to the next phase
+Infrastructure code and environment definitions that the delivery pipeline can plan and apply.
+
+### Left for the next phase
+Automation: nothing is deployed by a pipeline yet.
+
+### Risks and open decisions
+- **Cost:** managed Kafka and databases are not cheap for a learner; choices are made together with a number.
+- **Data:** PaySim and IEEE-CIS stay out of version control; IEEE-CIS is Kaggle competition data and must not be
+  redistributed.
+- **Decisions needed from you** when we get there: whether to deploy at all, the region, the budget, and the
+  broker choice.
+
+### Example workflow *(illustrative)*
+```powershell
+cd infrastructure\terraform\envs\demo                       # (planned)
+terraform init
+terraform plan -out plan.out                                # you read this; nothing is created
+terraform show -json plan.out | python ..\..\scripts\cost_estimate.py    # (planned) estimated monthly cost
+# only after your explicit approval:
+terraform apply plan.out
+# when finished:
+terraform destroy
+```
+What you would see: a plan listing every resource, an estimated monthly cost, and after approval a running copy
+of the stack that the same Grafana dashboards can observe.
+
+---
+
+## Phase 11: CI/CD and hardening
+
+### Goal
+Make every change prove itself automatically, deliver safely, and close the security gaps that a laptop project
+can ignore.
+
+### Status
+Planned.
+
+### Built on
+Everything before it: the test suite (275 tests), promtool tests, dashboard checks, the container image, the
+Terraform from Phase 10, and the rollout and rollback mechanism from Phase 8.
+
+### What will be built
+- **Continuous integration** on every pull request: lint, unit and API tests, integration tests with service
+  containers, promtool alert tests, dashboard and config checks, image build, vulnerability scan, dependency audit
+  and `terraform validate`.
+- **Continuous delivery:** build and push the image, deploy to a staging environment, run smoke tests, use the
+  canary and rollback from Phase 8, and require a human approval for production.
+- **Credentials without long-lived keys** (federated identity), and secrets only in a secrets store.
+- **Model artifact safety:** model bundles are pickles, so loading them must be restricted to trusted, checksummed
+  storage; bundles get signed or hash-verified.
+- **Hardening review:** a threat model, API key rotation, database role review, rate limiting at the edge, and a
+  backup and restore drill for PostgreSQL.
+- **Final documentation:** architecture overview, runbooks, and the final report.
+
+### Handed to the next phase
+There is no next phase. The output is the finished system and its documentation.
+
+### Left for later
+Ideas outside the plan: serving IEEE-CIS online, graph features, reason codes for each decision, a fairness study
+with the BAF dataset, and a benchmark on the Credit Card dataset.
+
+### Example workflow *(illustrative)*
+```text
+git push origin feature/new-threshold
+  -> CI: ruff, 275+ tests, promtool, dashboards, image build, scan        (all must pass)
+  -> merge to main
+  -> CD: push image, deploy to staging, smoke test (score a payment, check /health/ready)
+  -> approval (you)
+  -> canary 5% -> guardrails green -> 100%       (or automatic rollback)
+```
+What you would see: a pull request with a list of green checks, a deployment record, and a release that either
+completes or rolls back without anyone touching a server.
+
+---
+
+# Part D: The finished project, end to end
+
+This is the story of the complete system. It has two halves: what **works today** (so you can run it now), and
+what the **finished system** adds (Phases 7 to 11, illustrative).
+
+## D1. What you can demonstrate today
+
+Run these in order. Each step says what to say about it.
+
+| Step | Command | What it shows |
+|---|---|---|
+| 1 | `docker compose --profile app --profile observability --profile mlflow up -d` | the whole stack starts from one command (12 containers) |
+| 2 | open http://127.0.0.1:8000/docs | the API contract: scoring, labels, health, metrics |
+| 3 | `python -m riskstream.cli history-status --dataset paysim` | the database holds 6.24M historical rows and knows the next step to replay |
+| 4 | `python -m riskstream.cli replay --dataset paysim --from-step <next> --steps 2 --rate 100 --barrier` | a live stream of real PaySim payments is scored one by one |
+| 5 | open Grafana (folder RiskStream) | traffic, a 40 ms p95, decisions, the stream pipeline, review share against its limit |
+| 6 | `python -m riskstream.cli stream-status` | outbox backlog 0, consumer lag 0, Redis verdict "usable" |
+| 7 | `python -m riskstream.cli verify-predictions --dataset paysim --from-step <next> --to-step <next+1>` | the features the API used equal the offline features: 0 mismatches |
+| 8 | `docker pause riskstream-redis-1`, then replay a little | Redis is down, every payment still gets a decision (PostgreSQL fallback), `RedisDown` fires |
+| 9 | `docker unpause riskstream-redis-1` | recovery without a restart |
+| 10 | open `docs/ieee_cis.md` and `reports/model_evaluation/` | the honest model story: 0.9999 on the simulator, 0.62 without the artifact, 0.556 on real data |
+
+**What to say about the model.** "On PaySim the model is nearly perfect because the simulator leaves a tell: in
+98% of fraud the amount equals the sender's whole balance. Remove that and it drops to 0.62. So I also trained on
+real e-commerce data (IEEE-CIS), where the honest number is 0.556 PR-AUC, with sourced costs and a review-queue
+limit I can defend."
+
+## D2. A week in the finished system *(illustrative)*
+
+This follows one payment, then one model through its life. Times are simulated.
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant PS as Payment system
+    participant API as RiskStream API
+    participant DB as PostgreSQL
+    participant ST as Stream + Redis
+    participant MON as Monitoring (Phases 6, 7)
+    participant ML as Retrain + registry (Phase 7)
+    participant REL as Release (Phase 8)
+    C->>PS: pays 4,500
+    PS->>API: POST /v1/score
+    API->>ST: read account history (Redis)
+    API->>API: features, model, calibration, policy
+    API->>DB: save decision + event (one transaction)
+    API-->>PS: REVIEW, in about 40 ms
+    DB->>ST: outbox -> topic -> Redis (about 1 s)
+    Note over C,API: Day 9: the chargeback arrives
+    PS->>API: POST /v1/labels (is_fraud = true)
+    API->>DB: label stored, linked to the prediction
+    MON->>DB: performance on matured payments
+    MON->>MON: week 3: drift detected, precision falling
+    MON->>ML: trigger retrain
+    ML->>ML: train, calibrate, tune policy, register challenger
+    ML->>ML: champion vs challenger on the same matured data
+    ML->>REL: challenger passes the promotion rule, you approve
+    REL->>API: shadow -> canary 5% -> 25% -> 100%
+    MON-->>REL: guardrails green (or automatic rollback)
+```
+
+### The same story in steps
+
+| # | When | What happens | Phase that makes it possible |
+|---|---|---|---|
+| 1 | Monday 10:30 | A customer pays 4,500 by transfer. The payment system sends it to `POST /v1/score` with its API key. | 3 |
+| 2 | +5 ms | The API checks the key and size, finds the transaction id is new, and reads the destination account's last 24 hours and 7 days of activity from Redis. | 3, 4 |
+| 3 | +25 ms | Features are derived with the same formulas used in training; the model gives a probability; the calibrator turns it into a real probability; the policy compares it with the cutoffs. | 2, 3 |
+| 4 | +35 ms | The decision, the features used and an event are saved in one transaction. The answer is returned: **REVIEW**. If the database were down, the API would return 503 and no decision. | 3 |
+| 5 | +1 s | The relay publishes the event; the consumer updates the account's history in Redis. The next payment from this account sees this one. | 4 |
+| 6 | Monday to Friday | Prometheus watches everything. If Redis dies, scoring continues from PostgreSQL and `RedisDown` fires with a runbook. If the review queue passes its limit, `ReviewQueueOverCapacity` fires. | 5, 6 |
+| 7 | The following Wednesday | An analyst confirms the payment was fraud; the chargeback system sends `POST /v1/labels`. The label is stored once and linked to the original prediction. | 3, 7 |
+| 8 | Weekly | Performance is computed only for payments whose labels have matured, so recent weeks are not flattered. | 7 |
+| 9 | Week 3 | Drift monitoring shows several features and the score distribution have moved; precision on matured payments is falling. An alert fires. | 7 |
+| 10 | Same day | A retraining flow builds features from the latest matured window, trains, calibrates, tunes the policy, evaluates, and registers a challenger in MLflow. | 7 |
+| 11 | Same day | The challenger is compared with the live model on the same matured data. Its PR-AUC gain has a confidence interval above zero, its cost is lower and its review queue stays inside the limit, so it passes. You approve the promotion. | 7 |
+| 12 | Next day | The challenger scores real traffic in the background (shadow) and its decisions are only recorded. Agreement with the live model and the would-be queue are reviewed. | 8 |
+| 13 | Following days | The challenger decides 5%, then 25%, then 100% of traffic. If error rate, latency, queue share or score distribution leaves its limits, the system rolls back automatically. | 8 |
+| 14 | Before launch | Load tests found the saturation point and the first bottleneck; failure injection confirmed every alert and runbook. The SLOs and alert thresholds come from those measurements. | 9 |
+| 15 | Deployment | The same system is created in AWS from Terraform, after a plan and a cost estimate you approved, and can be destroyed with one command. | 10 |
+| 16 | Every change | A pull request runs lint, tests, alert tests, dashboard checks, an image build and security scans; delivery uses the canary and rollback above, with secrets and model files protected. | 11 |
+
+### The one-paragraph summary
+RiskStream receives a payment, answers APPROVE, REVIEW or DECLINE in about 40 ms using point-in-time features and
+a calibrated, cost-tuned model, and records every decision in a way that cannot lose or duplicate it. A stream
+keeps account history fresh; monitoring and runbooks keep it healthy. Delayed labels measure how good it really
+is, drift detection and retraining keep it current, and a champion-challenger process with shadow, canary and
+rollback replaces the model without risk. Load and failure tests set its limits, Terraform describes the cloud
+version, and an automated pipeline delivers each change. It is built on a simulator and one real anonymized
+dataset, and says so wherever it reports a number.
+
+---
+
+# Appendix: where things are
+
+## Key documents
+| Document | Contents |
+|---|---|
+| `README.md` | setup, running the pipeline, results, roadmap, limitations |
+| `workflow.md` | how the deployed system works, with diagrams |
+| `docs/ml_pipeline.md` | Phases 1 and 2 in detail |
+| `docs/api.md` | endpoints, errors, metrics |
+| `docs/streaming.md` | Phase 4: delivery guarantees, failure handling |
+| `docs/local_environment.md` | Phase 5: containers, memory, URLs |
+| `docs/monitoring.md`, `docs/incident_runbooks.md` | Phase 6: metrics, alerts, dashboards, what to do |
+| `docs/ieee_cis.md` | the second dataset, features, costs, queue |
+| `docs/decisions/` | 13 architecture decision records, in order |
+| `notes.md` | a running log of what changed, why, and how it was fixed |
+
+## Commands by purpose
+| Purpose | Command |
+|---|---|
+| prepare data | `python -m riskstream.cli prepare-data --dataset paysim` (or `synthetic`, `ieee_cis`) |
+| features | `python -m riskstream.cli build-features --dataset <name>` |
+| train | `python -m riskstream.cli train --dataset <name>` |
+| decision policy | `python -m riskstream.cli tune-policy --dataset <name>` |
+| database | `db-upgrade`, `seed-history`, `history-status`, `delete-scored --from-step N --yes` |
+| API | `create-api-key --name N --roles scorer,reader,labeler`, `serve` |
+| streaming | `topics-create`, `online-bootstrap`, `run-relay`, `run-feature-consumer`, `run-scoring-worker` |
+| simulate traffic | `replay --dataset paysim --from-step N --steps K --rate R --barrier` |
+| inspect | `stream-status`, `dlq-inspect`, `dlq-replay`, `check-online-store`, `verify-predictions`, `check-serving-parity` |
+| monitoring | `python scripts/check_dashboards.py`, `python scripts/build_dashboards.py --check` |
+| tests | `python -m pytest tests -q` |
+
+## Test layers
+| Layer | What it proves |
+|---|---|
+| `tests/unit` | validation, splitting, IEEE-CIS pipeline, cost assumptions, dashboard and alert configuration |
+| `tests/feature_parity` | point-in-time rules, no future leakage, offline equals online |
+| `tests/model` | metrics, calibration, bundles, end-to-end training (test read once) |
+| `tests/api` | scoring, idempotency, auth, fallback, metrics |
+| `tests/streaming` | relay, consumer, online-store logic, failures |
+| `tests/integration` | PostgreSQL, Redis and Redpanda together (needs the services running) |
+| promtool (`infrastructure/prometheus/tests`) | every alert fires and stays quiet when it should |
