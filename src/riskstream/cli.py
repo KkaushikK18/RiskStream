@@ -211,6 +211,36 @@ def cmd_history_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_send_labels(args: argparse.Namespace) -> int:
+    """Deliver simulated delayed labels for API-scored payments through POST /v1/labels."""
+    import httpx
+
+    from riskstream.config import AppConfig, get_settings
+    from riskstream.data.ingestion import load_interim
+    from riskstream.labels.sender import run
+    from riskstream.storage.database import create_db_engine, session_factory
+
+    settings, cfg = get_settings(), AppConfig.load()
+    engine = create_db_engine(_require_url(settings.database_url, "DATABASE_URL"), cfg)
+    client = None
+    try:
+        truth = load_interim(args.dataset).select("transaction_id", "is_fraud").collect()
+        if not args.dry_run:
+            key = settings.labeler_api_key
+            if not key:
+                raise SystemExit("LABELER_API_KEY is not set (see .env.example). Use --dry-run to only plan.")
+            client = httpx.Client(base_url=settings.api_base_url, headers={"X-API-Key": key}, timeout=15.0)
+        report = run(args.dataset, sessions=session_factory(engine), truth=truth, client=client,
+                     epoch=cfg.simulation_epoch, from_step=args.from_step, to_step=args.to_step,
+                     as_of_step=args.as_of_step, dry_run=args.dry_run)
+    finally:
+        if client is not None:
+            client.close()
+        engine.dispose()
+    print(json.dumps(report, indent=2, default=str))
+    bad = report.get("delivery", {})
+    return 1 if (bad.get("conflict") or bad.get("error") or bad.get("rejected") or bad.get("not_found")) else 0
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="riskstream")
     sub = p.add_subparsers(dest="command", required=True)
@@ -280,6 +310,15 @@ def build_parser() -> argparse.ArgumentParser:
     hs.add_argument("--dataset", default="paysim", choices=["paysim", "synthetic"])
     hs.set_defaults(func=cmd_history_status)
 
+    sl = sub.add_parser("send-labels", help="Deliver simulated delayed labels for API-scored payments (Phase 7)")
+    sl.add_argument("--dataset", default="paysim", choices=["paysim", "synthetic"])
+    sl.add_argument("--from-step", type=int, help="First step to label (default: all scored)")
+    sl.add_argument("--to-step", type=int, help="Last step to label (default: all scored)")
+    sl.add_argument("--as-of-step", type=int,
+                    help="Simulated 'now': send only labels known by the end of this step "
+                         "(default: the latest scored step). Run again with a later step to deliver more.")
+    sl.add_argument("--dry-run", action="store_true", help="Plan and summarize; send nothing")
+    sl.set_defaults(func=cmd_send_labels)
     from riskstream.streaming.cli_commands import register as register_streaming
 
     register_streaming(sub)

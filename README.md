@@ -333,7 +333,7 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 4 | Redis online features, Redpanda streaming, outbox relay, replay, DLQ | done ([docs/streaming.md](docs/streaming.md)) |
 | 5 | Docker Compose environment: app image, API + workers as containers, MLflow, Prometheus, Grafana | done ([docs/local_environment.md](docs/local_environment.md)) |
 | 6 | Prometheus rules and alerts, Redis/PostgreSQL exporters, Grafana dashboards, runbooks | done ([docs/monitoring.md](docs/monitoring.md)) |
-| 7 | drift, delayed labels, retraining with Prefect, champion/challenger | pending |
+| 7 | drift, delayed labels, retraining with Prefect, champion/challenger | in progress: delayed labels done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
 | 8 | shadow and canary deployment, rollback | pending |
 | 9 | load testing, scaling, failure injection | pending |
 | 10 | AWS with Terraform (only with explicit approval) | pending |

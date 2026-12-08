@@ -1,0 +1,38 @@
+# Simulated delayed labels (Phase 7).
+#
+# In production, the outcome of a payment is learned late and unevenly. This file defines the simulation of
+# that process. Every number is an ILLUSTRATIVE ASSUMPTION chosen to exercise the monitoring code, not a measured
+# chargeback behaviour; real disputes can arrive weeks or months later. Nothing computed from simulated labels
+# describes real-world performance.
+#
+# The true outcome comes from the dataset's own fraud column. What the system gets to SEE depends on the
+# decision it made:
+#
+#   APPROVE   fraud   -> a chargeback label arrives after a random delay (source: chargeback)
+#             legit   -> never labelled: no news is treated as legitimate once the payment has aged
+#   REVIEW    an analyst resolves it soon, in both directions (source: analyst_review). Analysts stop
+#             `review_fraud_catch_rate` of fraud (the same rate as the cost policy, thresholds*.yaml); the rest is
+#             approved after review and comes back as a chargeback.
+#   DECLINE   never labelled: the payment never happens, so its true outcome is never observed. This is the
+#             selection bias of real fraud systems; performance can only be measured on what was not blocked.
+#
+# A label's `label_time` = transaction time + delay. It is the moment the outcome became KNOWN, in simulated time.
+# The server's own receipt time (`available_at`) is meaningless in a simulation that replays weeks in minutes, so
+# all monitoring uses `label_time`.
+seed: 7
+
+# Delay from the transaction to the moment the outcome is known: a lognormal distribution (a long tail of late
+# labels), TRUNCATED to [min, max] by rescaling, so there is no artificial pile-up at the bounds.
+delays:
+  chargeback:
+    paysim:   {median_hours: 12,  sigma: 0.9, min_hours: 2,  max_hours: 72}     # PaySim spans only 743 hours
+    ieee_cis: {median_hours: 120, sigma: 0.9, min_hours: 24, max_hours: 720}    # 1 to 30 days; median 5 days
+  analyst_review:
+    paysim:   {median_hours: 3,   sigma: 0.6, min_hours: 1,  max_hours: 24}
+    ieee_cis: {median_hours: 12,  sigma: 0.6, min_hours: 2,  max_hours: 72}
+
+# Which delay profile each dataset uses (the generated synthetic data has PaySim's time scale).
+profile:
+  paysim: paysim
+  synthetic: paysim
+  ieee_cis: ieee_cis

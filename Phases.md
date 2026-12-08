@@ -133,13 +133,13 @@ flowchart LR
 | 5 | Containers and the local environment | **done** | 12 containers in 3 profiles; self-healing Redis rebuild in 199 s |
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
-| 7 | Learning from outcomes | planned | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 7 | Learning from outcomes | **in progress** (1 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | AWS with Terraform | planned, **needs your explicit approval** | infrastructure as code, plan first |
 | 11 | CI/CD and hardening | planned | automated tests and delivery, security review |
 
-Current size: 25 test files, **275 tests passing** (with the live services running), 13 architecture
+Current size: 28 test files, **327 tests passing** (with the live services running), 13 architecture
 decision records, 3 dashboards, 23 alert rules.
 
 ## How the phases hand over to each other
@@ -782,7 +782,66 @@ Keep the model correct after it is deployed: measure real performance once label
 scores shift, retrain, and replace the live model only when a candidate is clearly better.
 
 ### Status
-Planned. **Next phase.** Its decisions are recorded below and the package check is done; the packages are waiting for you to install.
+**In progress: part 1 of 5 (delayed labels) is done.** Parts 2 to 5 have not started. See [Progress](#progress) below.
+
+### Progress
+
+| Part | Status |
+|---|---|
+| **1. Delayed labels** | **Done** |
+| 2. Real performance tracking | not started |
+| 3. Drift monitoring | not started (design recommendation recorded below) |
+| 4. Retraining pipeline | not started |
+| 5. Champion/challenger | not started |
+
+#### Part 1: delayed labels (done)
+
+**What was built.** `configs/labels.yaml` (every number marked as an illustrative assumption), the pure label
+process `src/riskstream/labels/process.py`, the delivery code `src/riskstream/labels/sender.py`, and the command
+`python -m riskstream.cli send-labels`.
+
+**What a label means in the simulation.** The true outcome comes from the dataset; what the system *sees* depends on
+its own decision, as in real life:
+
+| Decision | Fraud | Legitimate |
+|---|---|---|
+| APPROVE | a **chargeback** label arrives after a random delay | never labelled: no news counts as legitimate once the payment has aged |
+| REVIEW | an **analyst** resolves it soon; they stop 95% of fraud (the cost policy's own assumption), the rest return as chargebacks | the analyst confirms it legitimate |
+| DECLINE | never labelled: the payment never happens, so its true outcome is never observed (selection bias) | never labelled |
+
+- **Delays** are a lognormal distribution truncated to bounds by rescaling (no artificial pile-up at the edges):
+  PaySim chargebacks 2 to 72 hours (median 12), IEEE-CIS 1 to 30 days (median 5); analysts are faster.
+- **Reproducible:** each payment's delay and analyst outcome come from a hash of `(seed, purpose, transaction id)`,
+  so a payment gets the same label in any batch, order or run. That is what makes resending safe, and the hash
+  values are pinned in a test.
+- **`label_time` is the simulated "known at" time** (transaction time plus delay). The server's `available_at` is
+  the real receipt time, which means nothing when weeks are replayed in minutes, so all monitoring uses `label_time`.
+- **Delivery through the real API** (`POST /v1/labels`), so labels get the same validation, idempotency, audit event
+  and `transactions.labeled` outbox event as any labeler's. `--as-of-step N` sets the simulated "now": only labels
+  known by then are sent, and running again with a later step delivers the rest.
+- **Least privilege:** a dedicated `label-sender` key with only the `labeler` role (`LABELER_API_KEY`). Verified: it
+  gets 403 on scoring and reading, and 401 without a key.
+
+**Results on the live system** (27,309 PaySim payments scored through the API, steps 596 to 619):
+
+| Check | Result |
+|---|---|
+| Decisions | 27,002 APPROVE, 39 REVIEW, 268 DECLINE |
+| Ground truth join | all 27,309 matched the dataset |
+| Delivery as of step 619 | 37 created, 0 errors |
+| Resend | **0 created, 37 replayed** (idempotent) |
+| Advance to step 625 | **2 created** (the late ones), 37 replayed |
+| Database | no duplicate labels; the 39 `transactions.labeled` events are queued in the outbox (the relay is stopped; they publish when it runs) |
+
+**Finding: the live model is perfect on PaySim, so there is nothing to learn from.** The 268 declined payments are
+exactly the dataset's 268 fraud rows: nothing fraudulent was approved, so there are no chargebacks, and the only
+labels are 39 analyst confirmations of legitimate payments. Declined fraud is never labelled. This confirms the
+split of work in this phase: PaySim exercises the plumbing, and the performance, drift and retraining results have
+to come from IEEE-CIS.
+
+**Tests.** 24 unit tests for the label process, 15 API tests for delivery (idempotent resend, staged arrival,
+conflicts never overwrite, unknown payments, retry with backoff, wrong role, dry run) and 13 for the lock files.
+The full suite is **327 tests, all passing**, with the live services up.
 
 ### Built on
 
@@ -838,35 +897,61 @@ Serving two models live at once, shadow scoring, canary traffic, rollback, and t
 | **Label delay** | **Random**, seeded, scaled to each dataset: PaySim in hours (about 2 to 72 h), IEEE-CIS in days (1 to 30). Most labels arrive within a week, with a long tail. A fixed delay is used only as a unit-test fixture | A fixed delay makes the maturity rule trivially correct (every payment older than the delay is fully labelled). A random delay leaves recent weeks partly labelled, which is the situation the rule exists for. PaySim spans only 743 hours (about 31 days) and its live history is at step 619, so day-scale delays would leave almost nothing matured. The distribution is illustrative, not measured chargeback behaviour |
 | **Packages** | `prefect>=3.9,<4`, `evidently>=0.7.23,<0.8`, `wrapt>=2.5,<2.6` added to `requirements.txt`; **you install them** | compatibility checked, see below |
 
-### Compatibility check (Python 3.14.3, Windows, pip 25.3)
-Done with `pip install --dry-run --only-binary=:all:`, which resolves and downloads metadata without installing
-or building anything.
+### Installation check and findings (Python 3.14.3, Windows)
 
-| Package | Result |
+A dry run (`pip install --dry-run --only-binary=:all:`) showed both packages resolve together, changing one
+installed package (`redis` 8.1.0 to 8.2.0). After you installed them, the checks that matter were run:
+
+| Check | Result |
 |---|---|
-| Prefect 3.9.6 | resolves from wheels; 59 new packages; changes one installed package: **redis 8.1.0 to 8.2.0** (the library the online store uses) |
-| Evidently 0.7.23 | resolves from wheels; 36 new packages; changes nothing installed |
-| Both together | resolve with no conflicts: 87 new packages, still only the one `redis` change |
-| `wrapt` | pip would pick the development build 2.6.0.dev1; capped below 2.6 so the stable 2.5.2 (it has a 3.14 wheel) is used |
+| `pip check` | no broken requirements; versions as planned (Prefect 3.9.6, Evidently 0.7.23, `wrapt` 2.5.2 stable) |
+| Prefect without a server | **works.** A flow whose task failed twice then succeeded finished `Completed` after 3 attempts; a failing flow ended cleanly as `Failed`. It uses a temporary local server and a SQLite file under `logs/prefect_home` (first run 37 s, one-time database setup) |
+| Full test suite after the `redis` upgrade | all tests passed, including the Redis integration tests against the live store |
+| **Evidently 0.7.23** | **installs but does not import** on pandas 3.1.1: it needs a private pandas function (`infer_dtype_from_object`) that pandas removed. It is used in exactly one place, a legacy column-type test (`evidently/legacy/tests/data_integrity_tests.py`); the import is what breaks. 0.7.23 is the latest release |
+| Evidently with a one-function shim (experiment only) | **works and is correct**: on a 442-column test it flagged exactly the 45 columns that were shifted, and stayed quiet on a clean window |
+| Evidently cost on wide data | 442 features: **96 s and about 1.0 GB for 5,000 rows**, 142 s and 1.9 GB for 20,000 rows, 35 MB HTML reports |
 
-After you install, the lock file is regenerated and the full suite, **including the Redis integration tests**, is
-rerun because of the `redis` upgrade. The container image is unaffected: flows run on the host, and the image is
-built from `requirements-lock.txt`.
+**Recommendation for part 3 (drift): our own drift engine, with Evidently only for the readable report.**
+- **Numbers and alerts** (PSI, KS and score drift, exported to Prometheus) come from our own code: seconds, little
+  memory, no dependency on a patched third-party import, and testable against known shifts.
+- **Evidently** produces the HTML report on a sample, behind one isolated compatibility module that installs the
+  shim only when the pandas function is missing, with a test that fails loudly if Evidently's behaviour changes.
+- **Cross-check:** both engines run on the same injected drift, and our numbers must flag the same columns as
+  Evidently. That checks our implementation against an independent one.
+- Pinning pandas below 3 to make Evidently import was rejected: it would change a core dependency of the whole project
+  for a reporting tool.
+- This is a recommendation, not a locked decision; it can be revisited when part 3 starts.
+
+**Lock files.** The Docker image installs `requirements-lock.txt`, and Prefect plus Evidently would have added about
+95 packages (statsmodels, nltk, plotly and more) to every container, although flows and reports run on the host.
+So there are now two locks, generated by `scripts/update_locks.py`:
+
+| File | Contents | Used by |
+|---|---|---|
+| `requirements-lock.txt` | **runtime**: 111 packages, the transitive closure of `requirements.txt` without the host-only tools | the Docker image |
+| `requirements-full-lock.txt` | **full**: 206 packages, the host environment | rebuilding the host environment |
+
+The runtime closure was validated by computing it from `requirements.txt` alone and comparing it with the lock file
+in git: identical on all 111 packages except the `redis` upgrade. Tests keep Prefect and Evidently out of the image
+lock, require identical versions in both files, and reject development builds.
 
 ### Risks
-- **Evidently's API** changed between minor versions, so it is pinned below 0.8. If it misbehaves on 3.14 despite
-  installing, drift falls back to our own PSI and KS checks (PSI is already used in the review-queue and
-  feature-drift scripts).
+- **Evidently** needs a compatibility shim to import (see above) and is heavy on wide data, so it is used only for
+  reports on samples, never for alerts.
+- **Very few labels on PaySim:** the model is perfect there, so performance tracking on PaySim has almost nothing to
+  measure. The meaningful runs are on IEEE-CIS.
 - **Simulated labels** are not real chargebacks. Nothing in Phase 7 says how well this works on real fraud.
 - **Time span:** random delays up to 30 days mean the last month of each dataset has few matured labels; the
   monitoring windows are chosen with that in mind.
-### Example workflow *(illustrative; commands marked planned do not exist yet)*
+### Example workflow *(steps 1 and 2 work today; the rest is illustrative)*
 ```powershell
 # 1. replay a stretch of traffic; labels are held back
 python -m riskstream.cli replay --dataset paysim --from-step <next> --steps 24 --rate 100 --barrier
 
-# 2. the labels arrive later, with random delays (planned)
-python -m riskstream.cli send-labels --dataset paysim --delay-hours 2-72 --seed 7        # IEEE-CIS: --delay-days 1-30
+# 2. the labels arrive later, with random delays (works today; seed and delays are in configs/labels.yaml)
+python -m riskstream.cli send-labels --dataset paysim --dry-run                 # plan only: counts by reason, delay statistics
+python -m riskstream.cli send-labels --dataset paysim                           # send everything known by the latest scored step
+python -m riskstream.cli send-labels --dataset paysim --as-of-step 640           # move the simulated clock; only new labels are created
 
 # 3. look at real performance on matured payments, and at drift (planned)
 python -m riskstream.cli monitor-performance --dataset paysim --by week
