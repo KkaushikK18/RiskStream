@@ -782,7 +782,7 @@ Keep the model correct after it is deployed: measure real performance once label
 scores shift, retrain, and replace the live model only when a candidate is clearly better.
 
 ### Status
-Planned. **Next phase.**
+Planned. **Next phase.** Its decisions are recorded below and the package check is done; the packages are waiting for you to install.
 
 ### Built on
 
@@ -799,7 +799,7 @@ Planned. **Next phase.**
 
 | Part | What gets built | Done when |
 |---|---|---|
-| **1. Delayed labels** | the true label is held back and sent later through `POST /v1/labels` with a random delay (days to weeks) to imitate chargebacks | a replay produces labels that arrive late, are stored once, and link to the right predictions |
+| **1. Delayed labels** | the true label is held back and sent later through `POST /v1/labels` with a seeded random delay, scaled to each dataset (hours for PaySim, days for IEEE-CIS), to imitate chargebacks | a replay produces labels that arrive late, are stored once, and link to the right predictions |
 | **2. Real performance tracking** | precision, recall and cost per scoring week, **only for payments old enough for their labels to have matured**; a calibration check (predicted vs observed rate); review queue share against its limit | a dashboard panel shows performance by week, and a test proves unmatured payments are excluded |
 | **3. Drift monitoring** | recent traffic compared with the training data: per-feature drift, score distribution, decision mix, then label drift; reports in `reports/drift/`; summary numbers in Prometheus with an alert | injected drift is flagged and a clean window is not |
 | **4. Retraining pipeline** | a scheduled Prefect flow: pick the latest matured window, build features, train, calibrate, tune the policy, evaluate, register the result in MLflow as a challenger | one command runs it end to end and leaves a registered challenger with its reports |
@@ -830,23 +830,43 @@ the guardrails for a canary.
 ### Left for the next phase
 Serving two models live at once, shadow scoring, canary traffic, rollback, and the amount-aware policy.
 
-### Risks and open decisions
-- **Python 3.14 compatibility** of Evidently and Prefect is checked first. If one does not install, drift falls
-  back to our own PSI and KS checks (PSI is already used in the review-queue and feature scripts) and flows run
-  without Prefect.
-- **Memory:** about 0.7 GB is free with everything running; a Prefect server container may not fit.
-- **Simulated labels** are not real chargebacks. Nothing in Phase 7 says how well this works on real fraud.
-- **Decisions needed from you:** (1) add `evidently` and `prefect` to `requirements.txt` for you to install;
-  (2) run flows without a Prefect server, or add a server container; (3) fixed or random label delay.
-  Proposed defaults: yes, no server, random.
+### Decisions made
 
+| Decision | Choice | Why |
+|---|---|---|
+| **Prefect server** | **No server**: flows run locally (Prefect's ephemeral mode). A server can be started on the host with `prefect server start` when you want the UI for a demo; a real server belongs in Phase 10 | Retraining on IEEE-CIS peaks at about 2.5 GB and needs Docker stopped, so a server container would be down exactly when the flow runs. With the full stack up only about 0.7 GB is free. Retries, logs and run history work without a server. What is lost: built-in schedules, the UI and event-triggered runs. Schedules come from Windows Task Scheduler or a manual command, and promotion needs your approval anyway |
+| **Label delay** | **Random**, seeded, scaled to each dataset: PaySim in hours (about 2 to 72 h), IEEE-CIS in days (1 to 30). Most labels arrive within a week, with a long tail. A fixed delay is used only as a unit-test fixture | A fixed delay makes the maturity rule trivially correct (every payment older than the delay is fully labelled). A random delay leaves recent weeks partly labelled, which is the situation the rule exists for. PaySim spans only 743 hours (about 31 days) and its live history is at step 619, so day-scale delays would leave almost nothing matured. The distribution is illustrative, not measured chargeback behaviour |
+| **Packages** | `prefect>=3.9,<4`, `evidently>=0.7.23,<0.8`, `wrapt>=2.5,<2.6` added to `requirements.txt`; **you install them** | compatibility checked, see below |
+
+### Compatibility check (Python 3.14.3, Windows, pip 25.3)
+Done with `pip install --dry-run --only-binary=:all:`, which resolves and downloads metadata without installing
+or building anything.
+
+| Package | Result |
+|---|---|
+| Prefect 3.9.6 | resolves from wheels; 59 new packages; changes one installed package: **redis 8.1.0 to 8.2.0** (the library the online store uses) |
+| Evidently 0.7.23 | resolves from wheels; 36 new packages; changes nothing installed |
+| Both together | resolve with no conflicts: 87 new packages, still only the one `redis` change |
+| `wrapt` | pip would pick the development build 2.6.0.dev1; capped below 2.6 so the stable 2.5.2 (it has a 3.14 wheel) is used |
+
+After you install, the lock file is regenerated and the full suite, **including the Redis integration tests**, is
+rerun because of the `redis` upgrade. The container image is unaffected: flows run on the host, and the image is
+built from `requirements-lock.txt`.
+
+### Risks
+- **Evidently's API** changed between minor versions, so it is pinned below 0.8. If it misbehaves on 3.14 despite
+  installing, drift falls back to our own PSI and KS checks (PSI is already used in the review-queue and
+  feature-drift scripts).
+- **Simulated labels** are not real chargebacks. Nothing in Phase 7 says how well this works on real fraud.
+- **Time span:** random delays up to 30 days mean the last month of each dataset has few matured labels; the
+  monitoring windows are chosen with that in mind.
 ### Example workflow *(illustrative; commands marked planned do not exist yet)*
 ```powershell
 # 1. replay a stretch of traffic; labels are held back
 python -m riskstream.cli replay --dataset paysim --from-step <next> --steps 24 --rate 100 --barrier
 
 # 2. the labels arrive later, with random delays (planned)
-python -m riskstream.cli send-labels --dataset paysim --delay-days 1-30 --seed 7
+python -m riskstream.cli send-labels --dataset paysim --delay-hours 2-72 --seed 7        # IEEE-CIS: --delay-days 1-30
 
 # 3. look at real performance on matured payments, and at drift (planned)
 python -m riskstream.cli monitor-performance --dataset paysim --by week

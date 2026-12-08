@@ -529,3 +529,29 @@ rules engine (for example for blocklists) in front of the model.
   so about 6% margin remained. A bigger shift still overfills the queue and the alert reports it.
   Cutoffs that adapt to the queue are Phase 7 (they would approve more fraud during a fraud
   spike, a trade-off to evaluate first). The cost matrix does not price an overfull queue.
+---
+
+## 11. Phase 7 decisions and the package compatibility check
+
+- **Phase:** 7 (preparation; no Phase 7 code yet).
+- **Decisions made:**
+  - **Prefect: no server.** Flows run locally. Retraining on IEEE-CIS peaks at about 2.5 GB and needs Docker
+    stopped, so a server container would be down exactly when the flow runs; with the full stack up only about
+    0.7 GB is free. Lost: built-in schedules, UI, event triggers (Windows Task Scheduler or a manual command
+    replace schedules; a server can be started on the host for a demo).
+  - **Label delay: random**, seeded, scaled to each dataset (PaySim hours, IEEE-CIS days). A fixed delay makes the
+    maturity rule trivially correct, so it is used only as a unit-test fixture. PaySim spans only 743 hours, so
+    day-scale delays would leave almost nothing matured there.
+- **Compatibility check** (`pip install --dry-run --only-binary=:all:`, Python 3.14.3, nothing installed):
+  Prefect 3.9.6 and Evidently 0.7.23 both resolve from wheels and together without conflicts (87 new packages).
+  The one change to an installed package is **redis 8.1.0 to 8.2.0**, the library the online store uses.
+- **Found on the way:** pip would have picked `wrapt 2.6.0.dev1`, a development build, through
+  evidently -> statsmodels -> formulaic. `requirements.txt` caps it below 2.6 (stable 2.5.2 has a 3.14 wheel).
+- **Change:** `requirements.txt` now lists `prefect>=3.9,<4`, `evidently>=0.7.23,<0.8`, `wrapt>=2.5,<2.6`;
+  Phase 7 in `Phases.md` records the decisions. **You install the packages** (the project rule).
+- **After installing:** regenerate `requirements-lock.txt` and rerun the full suite, including the Redis
+  integration tests, because of the redis upgrade. The container image is built from the lock file and is not
+  affected until the lock changes.
+- **Limits:** the dry run proves the packages can be resolved and have Windows wheels for 3.14. It does not
+  prove they run correctly on 3.14; that is tested when Phase 7 code uses them. Evidently's API changed between
+  minor versions, so it is pinned below 0.8; if it misbehaves, drift falls back to our own PSI and KS checks.

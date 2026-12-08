@@ -44,3 +44,12 @@ pytest>=8.4
 pytest-cov>=7.0
 ruff>=0.13
 httpx>=0.28
+
+# Learning from outcomes (Phase 7). Checked with `pip install --dry-run --only-binary=:all:` on Python 3.14.3:
+# both have Windows wheels, resolve together without conflicts, and change one installed package (redis 8.1.0 -> 8.2.0).
+# Prefect runs flows locally without a server (docs/decisions: Phase 7). Evidently 0.7 is pinned below 0.8 because
+# its API changed between minor versions. wrapt is capped because a dependency of evidently's chain
+# (formulaic) would otherwise pick a development build (2.6.0.dev1); 2.5.2 is the latest stable release.
+prefect>=3.9,<4
+evidently>=0.7.23,<0.8
+wrapt>=2.5,<2.6
