@@ -1,0 +1,42 @@
+# Promotion rule (Phase 7 part 5). Written BEFORE the first champion/challenger comparison (ADR 0018).
+# Every gate must pass for a challenger to be promotable. A tie fails: the challenger has to be better, with
+# evidence, to replace a model that is already working.
+#
+# Both models are scored on the same matured window that is later than BOTH validation windows, so neither was
+# fitted or tuned on it. Each model decides with its own policy thresholds ("as it would be deployed").
+# Costs use the dataset's truth (an oracle that exists only in a simulation): two policies decline different
+# payments, so observed labels cannot compare them. In production this comparison needs shadow mode (Phase 8).
+ieee_cis:
+  window:
+    # The comparison window starts after the later of the two validation windows and ends at the last matured day.
+    min_days: 14
+    min_fraud: 300
+  gates:
+    cost:
+      # 1. total policy cost on the window must be at least this much lower than the champion's ...
+      min_relative_improvement: 0.01
+      # 2. ... and the lower bound of the paired day-block bootstrap interval of (champion - challenger) must be > 0.
+      confidence: 0.95
+      resamples: 2000
+      seed: 20261212
+    review_queue:
+      # 3. the challenger's REVIEW share on the window must not exceed its policy's queue limit.
+      within_limit: true
+    calibration:
+      # 4. challenger ECE at most this, and at most this much worse than the champion's.
+      max_ece: 0.01
+      max_worse_than_champion: 0.002
+    ranking:
+      # 5. PR-AUC may not fall by more than this against the champion (no ranking regression).
+      max_pr_auc_drop: 0.005
+    features:
+      # 6. same feature version: the challenger can be served from the same feature pipeline.
+      same_feature_version: true
+  promotion:
+    # A person must approve. promote-model refuses without --approved-by and without a passed evaluation
+    # against the CURRENT champion.
+    requires_approver: true
+  registry_model_name: riskstream-ieee_cis
+  champion_alias: champion
+  challenger_alias: challenger
+  previous_alias: previous-champion

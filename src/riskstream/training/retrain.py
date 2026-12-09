@@ -245,7 +245,8 @@ def register_challenger(fit: dict[str, Any], policy_path: str, cfg: dict[str, An
         pass
     mv = client.create_model_version(
         name=name, source=f"runs:/{fit['mlflow_run_id']}/challenger_bundle", run_id=fit["mlflow_run_id"],
-        tags={"role": "challenger", "bundle": fit["bundle"], "policy": policy_path, "champion": fit["champion_version"],
+        tags={"role": "challenger", "model_version": fit["version"], "bundle": fit["bundle"], "policy": policy_path,
+              "champion": fit["champion_version"],
               "val_pr_auc": f"{fit['val']['pr_auc']:.4f}"})
     client.set_registered_model_alias(name, cfg["challenger_alias"], mv.version)
     return {"name": name, "version": int(mv.version), "alias": cfg["challenger_alias"]}

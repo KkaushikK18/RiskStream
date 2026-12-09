@@ -371,6 +371,103 @@ def cmd_drift_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _apply_mlflow_uri(uri: str | None) -> None:
+    if uri:
+        import os
+
+        from riskstream.config import get_settings
+        os.environ["MLFLOW_TRACKING_URI"] = uri
+        get_settings.cache_clear()
+
+
+def _newest(dataset: str, folder: str):
+    from pathlib import Path
+
+    from riskstream.config import PROJECT_ROOT
+
+    found = sorted((Path(PROJECT_ROOT) / "models" / folder).glob(f"*-{dataset}-*"))
+    if not found:
+        raise SystemExit(f"No bundle under models/{folder} for {dataset}")
+    return found[-1]
+
+
+def cmd_register_champion(args: argparse.Namespace) -> int:
+    """Register the baseline champion bundle in MLflow with the alias `champion` (Phase 7 part 5)."""
+    from pathlib import Path
+
+    from riskstream.training import compare as cmp
+
+    _apply_mlflow_uri(args.mlflow_uri)
+    bundle = Path(args.bundle) if args.bundle else _newest(args.dataset, "candidates")
+    print(json.dumps(cmp.register_champion(args.dataset, bundle), indent=2))
+    return 0
+
+
+def cmd_compare_models(args: argparse.Namespace) -> int:
+    """Score champion and challenger on one matured window and apply the promotion rule (Phase 7 part 5)."""
+    from pathlib import Path
+
+    from riskstream.config import AppConfig, get_settings
+    from riskstream.storage.database import create_db_engine, session_factory
+    from riskstream.training import compare as cmp
+
+    _apply_mlflow_uri(args.mlflow_uri)
+    champ_version = cmp.current_champion(args.dataset)
+    if args.champion:
+        champion = Path(args.champion)
+    elif champ_version is not None and (champ_version.tags or {}).get("bundle"):
+        champion = Path(champ_version.tags["bundle"])
+    else:
+        champion = _newest(args.dataset, "candidates")
+    challenger = Path(args.challenger) if args.challenger else _newest(args.dataset, "challengers")
+    result = cmp.compare(args.dataset, champion, challenger, as_of_day=args.as_of_day)
+    report = cmp.write_report(result)
+    evaluation_id = None
+    if not args.no_db:
+        settings = get_settings()
+        engine = create_db_engine(_require_url(settings.database_url, "DATABASE_URL"), AppConfig.load())
+        try:
+            with session_factory(engine)() as session:
+                evaluation_id = cmp.record_evaluation(session, result)
+                session.commit()
+        finally:
+            engine.dispose()
+    print(json.dumps({"report": str(report), "decision": result["decision"], "failed_gates": result["failed_gates"],
+                      "evaluation_id": evaluation_id, "window": result["window"],
+                      "cost": {"champion": result["champion"]["total_cost"], "challenger": result["challenger"]["total_cost"]},
+                      "bootstrap": result["bootstrap"], "gates": [{k: g[k] for k in ("name", "passed", "value", "threshold")}
+                                                                  for g in result["gates"]]}, indent=2, default=str))
+    return 0
+
+
+def cmd_promote_model(args: argparse.Namespace) -> int:
+    """Make a passed challenger the registered champion, with a named approver (Phase 7 part 5)."""
+    from pathlib import Path
+
+    from riskstream.config import AppConfig, get_settings
+    from riskstream.storage.database import create_db_engine, session_factory
+    from riskstream.training import compare as cmp
+
+    _apply_mlflow_uri(args.mlflow_uri)
+    challenger = Path(args.challenger) if args.challenger else _newest(args.dataset, "challengers")
+    settings = get_settings()
+    engine = create_db_engine(_require_url(settings.database_url, "DATABASE_URL"), AppConfig.load())
+    try:
+        with session_factory(engine)() as session:
+            try:
+                record = cmp.promote(session, args.dataset, challenger, args.approved_by, evaluation_id=args.evaluation_id)
+            except cmp.ComparisonError as exc:
+                session.rollback()
+                print(f"REFUSED: {exc}")
+                return 2
+            session.commit()
+    finally:
+        engine.dispose()
+    print(json.dumps(record, indent=2))
+    print("Serving is unchanged: activating the new champion in the API is a separate step (Phase 8).")
+    return 0
+
+
 def cmd_run_flow(args: argparse.Namespace) -> int:
     """Run a Prefect flow on the host, in ephemeral mode (no Prefect server). Phase 7 part 4."""
     import os
@@ -506,6 +603,27 @@ def build_parser() -> argparse.ArgumentParser:
     rf.add_argument("--mlflow-uri", help="MLflow tracking URI (the host flow needs a reachable one, e.g. the local "
                                          "sqlite file when the MLflow container is stopped)")
     rf.set_defaults(func=cmd_run_flow)
+    rc = sub.add_parser("register-champion", help="Register the baseline champion bundle in MLflow (Phase 7)")
+    rc.add_argument("--dataset", default="ieee_cis", choices=["ieee_cis"])
+    rc.add_argument("--bundle", help="Champion bundle directory (default: newest candidate)")
+    rc.add_argument("--mlflow-uri")
+    rc.set_defaults(func=cmd_register_champion)
+    cm_ = sub.add_parser("compare-models", help="Compare champion and challenger on a matured window; apply the "
+                                                 "promotion rule; record the evaluation (Phase 7)")
+    cm_.add_argument("--dataset", default="ieee_cis", choices=["ieee_cis"])
+    cm_.add_argument("--champion", help="Default: the registered champion, else the newest candidate")
+    cm_.add_argument("--challenger", help="Default: the newest bundle under models/challengers")
+    cm_.add_argument("--as-of-day", type=int, help="Simulated clock (default: end of data + the maturity delay)")
+    cm_.add_argument("--no-db", action="store_true", help="Do not write a model_evaluations row")
+    cm_.add_argument("--mlflow-uri")
+    cm_.set_defaults(func=cmd_compare_models)
+    pm = sub.add_parser("promote-model", help="Promote a challenger that passed its evaluation; needs an approver (Phase 7)")
+    pm.add_argument("--dataset", default="ieee_cis", choices=["ieee_cis"])
+    pm.add_argument("--challenger", help="Default: the newest bundle under models/challengers")
+    pm.add_argument("--approved-by", required=True, help="Who approves the promotion")
+    pm.add_argument("--evaluation-id", type=int, help="Default: the latest evaluation of this challenger")
+    pm.add_argument("--mlflow-uri")
+    pm.set_defaults(func=cmd_promote_model)
 
     from riskstream.streaming.cli_commands import register as register_streaming
 

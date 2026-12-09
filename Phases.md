@@ -133,7 +133,7 @@ flowchart LR
 | 5 | Containers and the local environment | **done** | 12 containers in 3 profiles; self-healing Redis rebuild in 199 s |
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
-| 7 | Learning from outcomes | **in progress** (4 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
@@ -782,7 +782,7 @@ Keep the model correct after it is deployed: measure real performance once label
 scores shift, retrain, and replace the live model only when a candidate is clearly better.
 
 ### Status
-**In progress: parts 1 to 4 of 5 (delayed labels, performance tracking, drift monitoring, retraining) are done.** Part 5 has not started. See [Progress](#progress) below.
+**Done: all five parts (delayed labels, performance tracking, drift monitoring, retraining, champion/challenger).** See [Progress](#progress) below.
 
 ### Progress
 
@@ -792,7 +792,7 @@ scores shift, retrain, and replace the live model only when a candidate is clear
 | **2. Real performance tracking** | **Done** |
 | **3. Drift monitoring** | **Done** (own PSI/KS engine; Evidently HTML report not built) |
 | **4. Retraining pipeline** | **Done** (Prefect flow, host only, no server) |
-| 5. Champion/challenger | not started |
+| **5. Champion/challenger** | **Done** (real challenger rejected by the rule; promotion path tested) |
 
 #### Part 1: delayed labels (done)
 
@@ -995,6 +995,67 @@ the whole flow on a tiny dataset (bundle under `challengers`, `candidates` untou
 MLflow version each run and the alias moves), and the real Prefect flow stopping at its first failed step. Full run with
 the live services up: **386 passed, 0 skipped**. Ruff is clean.
 
+#### Part 5: champion/challenger and promotion (done)
+
+**What was built.** `src/riskstream/training/compare.py`, `configs/promotion.yaml` (the rule, written before the first
+comparison), three commands (`register-champion`, `compare-models`, `promote-model`), and
+[ADR 0018](docs/decisions/0018-champion-challenger-promotion.md). Every comparison, passed or not, is stored in
+`model_evaluations` with the full evidence and the SHA-256 of the rule it used, plus an `audit_events` row.
+
+**The rule (six gates, all must pass; a tie fails).**
+
+| Gate | Requirement |
+|---|---|
+| cost improvement | challenger total policy cost at least 1% lower than the champion's |
+| cost significance | one-sided 95% lower bound of (champion cost minus challenger cost) above zero, paired day-block bootstrap (2,000 resamples, fixed seed) |
+| review queue | challenger's REVIEW share on the window within its policy's queue limit (no stated limit fails) |
+| calibration | challenger ECE at most 0.01 and at most 0.002 worse than the champion's |
+| ranking | PR-AUC no more than 0.005 below the champion's |
+| features | same feature version |
+
+**How the comparison is made fair.** Both models are scored on one matured window later than both validation windows
+(champion's ended on day 150, the challenger's on day 151), so neither was fitted or tuned on it: days 152-181, with the
+simulated clock advanced to day 212 so every label has matured. Each model decides with its own policy thresholds. Costs use
+the dataset truth, because two policies decline different payments and observed labels cannot compare them. In production
+that needs shadow mode (Phase 8). The window needs at least 14 days and 300 fraud cases or the comparison refuses to run.
+
+**Promotion needs a person.** `promote-model --approved-by NAME` refuses without a name, without an evaluation, with a
+failed evaluation, with an evaluation made against a champion that is no longer the registered one, and for a model that is
+already champion. When it succeeds it moves the MLflow aliases (`champion` to the challenger, `previous-champion` to the old
+champion, `challenger` removed), writes an approved copy of the policy (the original stays `unapproved`), writes an audit
+event and a promotion record under `models/promotions/`. **It does not change what the API serves**; activation is Phase 8.
+
+**Measured: the real comparison** (champion `20261124083727-ieee_cis-lightgbm_no_behavior`, challenger from part 4, 30 days,
+85,429 payments, 2,994 fraud):
+
+| | champion | challenger |
+|---|---:|---:|
+| PR-AUC | 0.5534 | 0.5513 |
+| ROC-AUC | 0.9092 | 0.9076 |
+| ECE | 0.00450 | 0.00511 |
+| total policy cost | 285,780 | 292,012 |
+| approve / review / decline | 94.92% / 2.83% / 2.25% | 95.11% / 2.93% / 1.96% |
+| fraud approved / reviewed / declined | 1,177 / 506 / 1,311 | 1,210 / 560 / 1,224 |
+
+The challenger was 2.2% more expensive. Its 95% lower bound on the saving was -15,074, and it was cheaper in 9.7% of the
+bootstrap resamples. It failed the two cost gates and passed review queue (2.93% of 3%), calibration, ranking and features.
+**Decision: rejected** (evaluation 1 in `model_evaluations`). `promote-model` was then run and **refused** it: "Evaluation 1
+did not pass". The registry still points `champion` at the original model.
+
+**What it means, and does not.** A model retrained on almost the same data is not better than the one it replaces, and the
+rule says so: a tie is not enough to replace a working model. The two models differ by less than the day-to-day noise of a 30-day window.
+This is one comparison on one simulated period with the dataset truth as the label, so it is evidence about the mechanism,
+not about real fraud. The promotion path itself (a better challenger is promoted) is covered by tests, not by a real promotion,
+because no real challenger deserved one.
+
+**Tests.** 24 new: the gates one at a time, each guard failing on its own, inclusive boundaries, feature-version gate, the rule
+file matches the ADR, the bootstrap (constant gain, equal costs, noisy against steady, determinism), the window (starts after both
+tuning windows, clock too early), and the whole path on a tiny dataset: both models scored, every evaluation recorded, refusals
+(no approver, no champion, no evaluation, failed evaluation, stale champion, already champion), and a successful promotion that
+moves the aliases and writes the approved policy, audit event and record while leaving the original policy unapproved and serving
+unchanged. Two deliberate mutations (skipping the passed check, loosening a boundary) were caught by the tests. Full run with the
+live services up: **410 passed, 0 skipped**. Ruff is clean.
+
 ### Built on
 
 | From | What Phase 7 uses |
@@ -1112,7 +1173,8 @@ python -m riskstream.cli drift-report --current val test --window-days 7
 
 # 4. a drift alert fires, or the schedule triggers: retrain and compare (planned)
 python -m riskstream.cli run-flow retrain --dataset ieee_cis --as-of-day 182 --mlflow-uri sqlite:///mlflow.db   # works today
-python -m riskstream.cli compare-models --champion <live> --challenger <new> --window matured-latest
+python -m riskstream.cli register-champion                  # once: the baseline gets the MLflow alias `champion`
+python -m riskstream.cli compare-models                     # both models on a matured window; records model_evaluations
 
 # 5. promote only if the rule passes, with a human approval (planned)
 python -m riskstream.cli promote-model --challenger <new> --approved-by kaushik

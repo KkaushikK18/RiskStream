@@ -193,6 +193,9 @@ training data, with a control run (Phase 7 part 3).
 `python -m riskstream.cli run-flow retrain --dataset ieee_cis --as-of-day 182 --mlflow-uri sqlite:///mlflow.db` runs
 the Prefect retrain flow on the host (no server): it fits a challenger on matured days only, tunes its policy, and
 registers it in MLflow under the alias `challenger`. It never changes the serving model (Phase 7 part 4).
+`compare-models` scores champion and challenger on one matured window and applies the promotion rule in
+`configs/promotion.yaml`, recording the result in `model_evaluations`. `promote-model --approved-by NAME` promotes only a
+challenger that passed (Phase 7 part 5).
 
 ## Datasets
 
@@ -340,7 +343,7 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 4 | Redis online features, Redpanda streaming, outbox relay, replay, DLQ | done ([docs/streaming.md](docs/streaming.md)) |
 | 5 | Docker Compose environment: app image, API + workers as containers, MLflow, Prometheus, Grafana | done ([docs/local_environment.md](docs/local_environment.md)) |
 | 6 | Prometheus rules and alerts, Redis/PostgreSQL exporters, Grafana dashboards, runbooks | done ([docs/monitoring.md](docs/monitoring.md)) |
-| 7 | drift, delayed labels, retraining with Prefect, champion/challenger | in progress: delayed labels done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
+| 7 | drift, delayed labels, retraining with Prefect, champion/challenger | done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
 | 8 | shadow and canary deployment, rollback | pending |
 | 9 | load testing, scaling, failure injection | pending |
 | 10 | cloud-ready, not cloud-deployed: Terraform checked with `terraform validate` (no credentials), cost estimate, architecture diagram, deploy/destroy runbook; `apply` is never run | pending |
@@ -361,7 +364,7 @@ Docker Compose demo. Limits: there is no proof of a managed-cloud run, and capac
 * The costs in `configs/thresholds.yaml` are assumptions, not business figures.
   Policies are therefore written as `unapproved`
   ([ADR 0006](docs/decisions/0006-decision-policy.md)).
-* The MLflow model registry is not used yet; bundles are saved to
-  `models/candidates/`. Registration and promotion arrive in Phase 7.
+* The MLflow model registry holds the IEEE-CIS champion and challenger bundles (Phase 7). The live PaySim model is not
+  registered. Promotion moves registry aliases only; activating a model in the API is Phase 8.
 * Model bundles are pickles: load them only from trusted locations, with the
   library versions in `requirements-lock.txt`.

@@ -719,3 +719,36 @@ rules engine (for example for blocklists) in front of the model.
   `configs/retrain.yaml`, `tests/model/test_retrain.py`, `docs/decisions/0017-retraining-flow.md`, `Phases.md`,
   `README.md`, `notes.md`. Nothing committed. Docker was stopped for the run and restarted (postgres, redis, redpanda,
   api); relay, consumers, MLflow, Prometheus and Grafana are stopped.
+
+## 17. Phase 7 part 5: champion/challenger and promotion
+
+- **Phase:** 7, part 5 of 5 (Phase 7 is complete).
+- **Before:** part 4 left a registered, unapproved challenger and nothing that said whether it should replace the champion.
+- **Change:** `src/riskstream/training/compare.py`, `configs/promotion.yaml` (the rule, written before the first comparison),
+  commands `register-champion`, `compare-models`, `promote-model`, ADR 0018. `retrain.register_challenger` also tags
+  the version with `model_version`.
+- **Rule:** six gates, all required, a tie fails: cost at least 1% lower; one-sided 95% lower bound of the saving above
+  zero (paired day-block bootstrap, 2,000 resamples, seed fixed); challenger REVIEW share within its policy limit; ECE at
+  most 0.01 and at most 0.002 worse than the champion's; PR-AUC drop at most 0.005; same feature version. Window needs at
+  least 14 days and 300 fraud cases. Both models run on matured days after both validation windows, each with its own
+  policy, costs from the dataset truth (a simulation oracle).
+- **Promotion:** needs `--approved-by`, a passed evaluation against the CURRENT registered champion, and a registered
+  challenger. It moves the MLflow aliases (`champion`, `previous-champion`), removes `challenger`, writes an approved copy
+  of the policy (the original stays unapproved), an audit event and `models/promotions/*.json`. It does not change what
+  the API serves.
+- **Real result** (days 152-181, simulated clock day 212, 85,429 payments, 2,994 fraud; evaluation 1): champion cost
+  285,780, challenger 292,012 (2.2% worse); PR-AUC 0.5534 vs 0.5513; ECE 0.00450 vs 0.00511; challenger review share
+  2.93% of 3%. Lower bound of the saving -15,074; the challenger was cheaper in 9.7% of resamples. Failed the two cost
+  gates, passed the other four. **Rejected.** `promote-model` was run and refused ("Evaluation 1 did not pass").
+  Registry: version 1 = challenger (alias removed only on promotion, so still `challenger`), version 2 = baseline
+  champion with alias `champion`.
+- **Finding:** retraining on almost the same data does not help, and the rule says so. The champion's PR-AUC on its
+  own test split read 0.556; days 152-181 give 0.5534 (day 151 left out, no other change).
+- **Limits:** one comparison on one simulated period; costs use truth that production does not have (shadow mode,
+  Phase 8, is how a real comparison gets labels); the promotion path (a better challenger is promoted) is covered
+  by tests, not by a real promotion; the champion's test split was read before (ADR 0011), the challenger never saw it.
+- **Tests:** 24 new. Two deliberate mutations (skip the passed check, loosen a boundary) were caught. Full run with
+  live services: 410 passed. Ruff clean.
+- **Files changed:** `src/riskstream/training/{compare.py,retrain.py}`, `src/riskstream/cli.py`, `configs/promotion.yaml`,
+  `tests/model/test_compare.py`, `docs/decisions/0018-champion-challenger-promotion.md`, `Phases.md`, `README.md`,
+  `notes.md`. Nothing committed. Stack: postgres, redis, redpanda, api running; the rest stopped.
