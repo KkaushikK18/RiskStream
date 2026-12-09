@@ -67,8 +67,10 @@ def main() -> int:
     print("== scrape targets")
     for t in get(f"{args.prometheus}/api/v1/targets")["data"]["activeTargets"]:
         state = t["health"]
-        print(f"  {state.upper():7} {t['labels']['job']:18} {t.get('lastError', '')}")
-        failures += state != "up"
+        # Batch jobs (tier=batch) are down whenever their host command is not running; that is not a failure.
+        idle = state != "up" and t["labels"].get("tier") == "batch"
+        print(f"  {'IDLE' if idle else state.upper():7} {t['labels']['job']:18} {t.get('lastError', '')}")
+        failures += state != "up" and not idle
 
     print("== rules")
     groups = get(f"{args.prometheus}/api/v1/rules")["data"]["groups"]

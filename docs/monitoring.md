@@ -2,8 +2,8 @@
 
 Prometheus scrapes every RiskStream process and the infrastructure exporters,
 evaluates recording and alert rules, and Grafana shows three provisioned dashboards.
-Data drift and labelled model performance are Phase 7; this phase covers service,
-pipeline and decision behaviour.
+Data drift is Phase 7 part 3. Labelled model performance (Phase 7 part 2) is described under
+"Performance on matured labels" below; this phase covers service, pipeline and decision behaviour.
 
 ```mermaid
 flowchart LR
@@ -68,13 +68,28 @@ below Prometheus' 5 s scrape timeout, so a hung dependency reports `redis_up=0` 
 |---|---|
 | RiskStream / API & Infrastructure | instances up, request rate, 5xx ratio, p50/p95/p99 latency, per-stage latency, in-flight / load shed / rate limited / auth failures, CPU and memory per service, PostgreSQL connections and transactions, API pool, Redis memory and commands, dependency errors, firing alerts |
 | RiskStream / Streaming & Online Features | outbox backlog and oldest-event age, published per topic, consumer lag (self-reported and broker-measured), outcomes, scored-to-Redis age, blocked/stalled, dead letters, feature source and fallbacks, current freshness verdict, Redis keys, Redpanda throughput, latency and partitions |
-| RiskStream / Model Serving | loaded model and policy versions, decision rate and decline/review share, decisions by model version, fraud-probability heatmap, mean probability, idempotent replays and conflicts, labels, inference latency |
+| RiskStream / Model Serving | loaded model and policy versions, decision rate and decline/review share, decisions by model version, fraud-probability heatmap, mean probability, idempotent replays and conflicts, labels, inference latency, and a row of performance on matured labels (see below) |
 
 Infrastructure and model behaviour are separate boards. The model board is labelled as a
 simulated decision policy on PaySim data.
 
 To change a dashboard: edit `scripts/build_dashboards.py`, run it, commit both. The test
 `test_dashboards_match_generator` fails if the JSON is out of date.
+
+## Performance on matured labels (Phase 7 part 2)
+`python -m riskstream.cli monitor-performance --dataset ieee_cis` scores the validation and test splits with the newest
+bundle and policy, plans simulated labels, and writes weekly precision, recall, expected cost, calibration and review
+share to `reports/performance/*.json` and `.md`. Only matured payments count; the observed view is shown beside the
+oracle (dataset truth). Design: [ADR 0015](decisions/0015-performance-on-matured-labels.md). The labels are simulated,
+and PaySim has almost no fraud labels, so use IEEE-CIS.
+
+To see it on the Model Serving board, keep the command running with `--metrics-port 9104` and set `METRICS_HOST=0.0.0.0`
+in `.env`, because Prometheus in a container reaches the host through `host.docker.internal` (on Linux hosts, add
+`host.docker.internal:host-gateway` as an `extra_hosts` entry of the Prometheus service). The scrape job
+`performance-monitor` has `tier: batch`: it is DOWN whenever the command is not running, and neither `ServiceDown` nor
+`InfraExporterDown` covers it. `scripts/check_dashboards.py` prints it as `IDLE`. The gauges (`riskstream_perf_*`)
+describe the last run, not live traffic. No alert was added: a stale gauge would drive it, and
+`ReviewQueueOverCapacity` already covers the live queue share.
 
 ## Alerts
 

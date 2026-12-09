@@ -591,3 +591,63 @@ rules engine (for example for blocklists) in front of the model.
 - **State of the stack:** Docker had been restarted, so the relay, consumer, worker, MLflow and monitoring
   containers are stopped and Redis is empty. Part 1 only needed PostgreSQL and the API. The 39 label events wait in
   the outbox and publish when the relay starts. 327 tests pass.
+---
+
+## 13. Decision: no AWS deployment (cloud-ready, not cloud-deployed)
+
+- **Phase:** 10 and 11 (plan change; no code yet), with a demo note in `Phases.md` Part D.
+- **Decision (you):** do not deploy to AWS because of the cost. No AWS account, credentials or resources are used.
+- **Before:** Phase 10 planned a Terraform deployment after your approval; Phase 11 planned CI/CD that deploys to
+  staging and production.
+- **Change (docs only):**
+  - **Phase 10** is now "cloud-ready, not cloud-deployed": Terraform checked with `terraform init -backend=false`
+    and `terraform validate` (no credentials needed), a cost estimate, an architecture diagram, and a deploy/destroy
+    runbook. `terraform apply` is never run. `terraform plan` needs credentials, so it is out of scope.
+  - **Phase 11** runs CI on GitHub Actions without AWS (lint, tests, promtool, dashboards, image build, scan,
+    `terraform validate`). The deploy job is written but manual (`workflow_dispatch`) and disabled.
+  - **Demo options** (`Phases.md` D1b, README roadmap): recorded walkthrough of the scripted local demo; README with
+    screenshots and measured numbers; optional local Ops console after Phase 8; optional time-boxed VPS or Docker
+    Compose demo.
+- **Limits, stated plainly:** there is no proof of a managed-cloud run. Valid Terraform can still fail at apply time
+  (permissions, quotas, sizes). The disabled deploy job is never exercised, so it is unproven. Capacity and latency
+  numbers come from one laptop with 5.9 GB of RAM and do not predict cloud capacity.
+- **Files changed:** `Phases.md`, `README.md`, `notes.md`. Nothing committed; no code or tests touched.
+
+---
+
+## 14. Phase 7 part 2: real performance tracking on matured labels
+- **Phase:** 7 (part 2 of 5).
+- **Before:** labels existed (part 1), but nothing turned them into precision, recall or cost. A naive count would
+  treat a payment scored yesterday as legitimate (its chargeback has not arrived) and would miss every declined fraud
+  payment (never labelled).
+- **Change:** `src/riskstream/monitoring/performance.py` (pure analytics), `performance_sources.py` (IEEE-CIS offline
+  or the live database), `performance_metrics.py` (gauges), the command `monitor-performance`, a "Labelled
+  performance" row on the Model Serving dashboard, a `performance-monitor` scrape job with a new `tier: batch`, and
+  `check_dashboards.py` showing a down batch target as IDLE. ADR 0015 records the design.
+- **Rules:** a payment is matured when `event_time + longest chargeback delay <= as_of` (IEEE-CIS 720 h); unmatured
+  payments are excluded from every number. A label is known only by `label_time`. The observed view (APPROVE and
+  REVIEW, known fraud labels) is shown beside the oracle (dataset truth, all payments); the difference is the
+  selection bias. Weeks with fewer than 200 matured payments show counts only (fixed before any run).
+- **Result (IEEE-CIS, model `20261124083727-ieee_cis-lightgbm_no_behavior`, policy `ieee-1.1.0`, val + test, 172,979
+  payments, 92 s, 986 MB peak):** 87,549 matured, 85,430 excluded. REVIEW precision 25.4% observed and oracle. Recall
+  of REVIEW 31.1% observed against 16.6% oracle; recall of REVIEW + DECLINE 63.3% (not observable from labels). Cost
+  per matured payment 2.590 observed against 2.905 oracle; the 27,563 difference is exactly the wrongly declined
+  legitimate payments. Review share 2.51% against a 3% limit. With `--maturity-hours 240` the test weeks of June 4 to
+  June 18 become measurable (oracle REVIEW precision 18.2%, 18.6%, 22.4%), and about 6,211 of the cost bias is fraud
+  whose chargeback had not arrived: the late-label bias.
+- **Finding:** the observed recall (31%) is almost twice the like-for-like true recall (17%), because declined fraud
+  is missing from its denominator. Precision has no such bias here because analysts label REVIEW payments in both
+  directions.
+- **Limits:** every label is simulated, so this shows the mechanism, not real performance. The validation weeks are
+  the period the thresholds were tuned on (optimistic). With a 30-day maturity the newest month cannot be judged.
+  The test split was scored only to report; nothing was tuned on it. PaySim was not run (database unreachable); its
+  part 1 result stands: it has almost no fraud labels because the live model declined every fraud payment.
+- **Not done on purpose:** no Prometheus alert. Gauges come from an on-demand host command, so a stale value would
+  drive the alert, and promtool needs Docker (not running). The dashboard check against a live Prometheus was not run.
+- **Tests:** 29 new (20 analytics, 4 sources and parser, 3 live-database input, 2 dashboard and scrape config). Full
+  run with services stopped: 334 passed, 22 skipped (356 tests). The earlier 327 passed with services up. Ruff clean.
+- **Files changed:** `src/riskstream/monitoring/performance*.py`, `src/riskstream/cli.py`,
+  `scripts/build_dashboards.py`, `scripts/check_dashboards.py`, the Model Serving dashboard JSON,
+  `infrastructure/prometheus/prometheus.yml`, three new test files, `tests/unit/test_observability_config.py`,
+  `docs/decisions/0015-performance-on-matured-labels.md`, `docs/monitoring.md`, `Phases.md`, `README.md`, `notes.md`.
+  Nothing committed.

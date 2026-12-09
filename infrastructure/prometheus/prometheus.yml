@@ -27,3 +27,8 @@ scrape_configs:
     static_configs: [{targets: ["postgres-exporter:9187"], labels: {tier: infra}}]
   - job_name: prometheus
     static_configs: [{targets: ["localhost:9090"], labels: {tier: infra}}]
+  # Phase 7 performance report (`monitor-performance --metrics-port 9104`), an on-demand job on the host.
+  # It is DOWN whenever that command is not running; tier=batch keeps ServiceDown and InfraExporterDown from firing.
+  # Prometheus in a container reaches it only if the process listens on 0.0.0.0 (METRICS_HOST=0.0.0.0).
+  - job_name: performance-monitor
+    static_configs: [{targets: ["host.docker.internal:9104"], labels: {tier: batch}}]

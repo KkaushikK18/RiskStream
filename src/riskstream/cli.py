@@ -241,6 +241,80 @@ def cmd_send_labels(args: argparse.Namespace) -> int:
     bad = report.get("delivery", {})
     return 1 if (bad.get("conflict") or bad.get("error") or bad.get("rejected") or bad.get("not_found")) else 0
 
+def cmd_monitor_performance(args: argparse.Namespace) -> int:
+    """Weekly precision, recall and cost on matured labels, observed vs oracle (Phase 7 part 2)."""
+    from datetime import timedelta
+    from pathlib import Path
+
+    from riskstream.config import PROJECT_ROOT, AppConfig, get_settings
+    from riskstream.labels.process import LabelConfig
+    from riskstream.models.evaluation import CostMatrix
+    from riskstream.monitoring import performance as perf
+    from riskstream.monitoring import performance_sources as src
+
+    started = time.time()
+    epoch = AppConfig.load().simulation_epoch
+    meta: dict = {}
+    if args.dataset == "ieee_cis":
+        bundle = Path(args.bundle) if args.bundle else src.default_bundle("ieee_cis")
+        policy = Path(args.policy) if args.policy else src.default_policy(bundle, "ieee_cis")
+        frame, meta = src.ieee_cis_frame(bundle, policy, args.splits, epoch)
+        as_of = frame["event_time"].max()
+    else:
+        from riskstream.data.ingestion import load_interim
+        from riskstream.inference.decision_policy import DecisionPolicy
+        from riskstream.labels.sender import as_of_time, latest_stored_step
+        from riskstream.storage.database import create_db_engine, session_factory
+
+        settings = get_settings()
+        engine = create_db_engine(_require_url(settings.database_url, "DATABASE_URL"), AppConfig.load())
+        try:
+            truth = load_interim(args.dataset).select("transaction_id", "is_fraud").collect()
+            with session_factory(engine)() as session:
+                frame, no_truth = src.live_frame(session, truth)
+                step = args.as_of_step if args.as_of_step is not None else latest_stored_step(session)
+        finally:
+            engine.dispose()
+        if step is None:
+            raise SystemExit("No API-scored payments in the database")
+        as_of = as_of_time(epoch, step)
+        pol = DecisionPolicy.load(Path(args.policy) if args.policy else settings.policy_path)
+        meta = {"policy_version": pol.policy_version, "model_version": pol.model_version,
+                "review_limit": pol.review_queue_limit, "no_ground_truth": no_truth, "as_of_step": step}
+    cfg = LabelConfig.load(args.dataset)
+    maturity = timedelta(hours=args.maturity_hours if args.maturity_hours is not None else cfg.chargeback.max_hours)
+    cm = CostMatrix.from_config(dataset=args.dataset)
+    report = perf.weekly_report(frame, epoch=epoch, as_of=as_of, maturity=maturity, cost_matrix=cm,
+                                review_limit=meta.get("review_limit"), min_matured=args.min_matured)
+    report["meta"] |= {"dataset": args.dataset, **{k: v for k, v in meta.items() if k != "review_limit"},
+                       "runtime_seconds": round(time.time() - started, 1)}
+    tag = f"-maturity{args.maturity_hours:g}h" if args.maturity_hours is not None else ""
+    stem = f"{args.dataset}-{meta.get('model_version', 'live')}-{meta.get('policy_version', 'policy')}{tag}"
+    out = PROJECT_ROOT / "reports" / "performance"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{stem}.json").write_text(json.dumps(report, indent=2))
+    (out / f"{stem}.md").write_text(perf.render_markdown(report, f"Performance on matured labels: {stem}"))
+    o = report["overall"]
+    print(json.dumps({"report": str(out / f"{stem}.json"), "meta": report["meta"],
+                      "overall": {k: o[k] for k in ("payments", "matured", "unmatured_excluded", "observed_payments",
+                                                    "known_fraud", "review_share", "observed", "oracle", "bias")},
+                      "calibration": {v: {k: x for k, x in c.items() if k != "detail"}
+                                      for v, c in o["calibration"].items()}}, indent=2, default=str))
+    if args.metrics_port:
+        from prometheus_client import start_http_server
+
+        from riskstream.monitoring import performance_metrics
+        performance_metrics.publish(report, args.dataset)
+        start_http_server(args.metrics_port, addr=get_settings().metrics_host)
+        logger.info("performance gauges on port %d; Ctrl+C to stop", args.metrics_port)
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="riskstream")
     sub = p.add_subparsers(dest="command", required=True)
@@ -319,6 +393,21 @@ def build_parser() -> argparse.ArgumentParser:
                          "(default: the latest scored step). Run again with a later step to deliver more.")
     sl.add_argument("--dry-run", action="store_true", help="Plan and summarize; send nothing")
     sl.set_defaults(func=cmd_send_labels)
+    mp = sub.add_parser("monitor-performance",
+                        help="Weekly precision, recall and cost on matured labels, observed vs oracle (Phase 7)")
+    mp.add_argument("--dataset", default="ieee_cis", choices=["ieee_cis", "paysim"])
+    mp.add_argument("--bundle", help="ieee_cis: model bundle directory (default: newest candidate)")
+    mp.add_argument("--policy", help="Policy file (default: newest of the configured policy version for the bundle)")
+    mp.add_argument("--splits", nargs="+", default=["val", "test"], choices=["train", "val", "test"],
+                    help="ieee_cis: splits to score, in time order")
+    mp.add_argument("--as-of-step", type=int, help="paysim: simulated 'now' (default: latest scored step)")
+    mp.add_argument("--maturity-hours", type=float,
+                    help="Hours after which a payment counts as matured (default: the dataset's longest chargeback delay)")
+    mp.add_argument("--min-matured", type=int, default=200,
+                    help="Weeks with fewer matured payments show counts only (default 200)")
+    mp.add_argument("--metrics-port", type=int, help="Serve the results as Prometheus gauges on this port")
+    mp.set_defaults(func=cmd_monitor_performance)
+
     from riskstream.streaming.cli_commands import register as register_streaming
 
     register_streaming(sub)

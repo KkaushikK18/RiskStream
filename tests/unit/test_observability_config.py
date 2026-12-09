@@ -19,6 +19,7 @@ import yaml
 from prometheus_client import REGISTRY
 
 import riskstream.monitoring.metrics  # noqa: F401  (registers collectors)
+import riskstream.monitoring.performance_metrics  # noqa: F401
 import riskstream.monitoring.stream_metrics  # noqa: F401
 from riskstream.logging_config import JSONFormatter
 
@@ -221,7 +222,33 @@ def test_prometheus_config_loads_rules_and_scrapes_exporters():
         assert job in jobs
     for j in jobs.values():
         tiers = {sc.get("labels", {}).get("tier") for sc in j["static_configs"]}
-        assert tiers <= {"app", "infra"} and None not in tiers, j["job_name"]
+        assert tiers <= {"app", "infra", "batch"} and None not in tiers, j["job_name"]
+
+
+def test_performance_panels_exist_are_instant_and_use_registered_metrics():
+    panels = {p["title"]: p for f, p in _panels() if f == "riskstream-model-serving.json"}
+    wanted = ("Last performance run", "Review queue limit (performance run)", "Performance by scoring week",
+              "Review share and matured payments by week")
+    for title in wanted:
+        p = panels[title]
+        assert p["targets"], title
+        for t in p["targets"]:
+            assert t.get("instant") is True and t.get("range") is False, title
+            names = {n for n in metric_names(t["expr"]) if n.startswith("riskstream_perf_")}
+            assert names and all(known_metric(n, set()) for n in names), (title, names)
+    assert {t["refId"] for t in panels["Performance by scoring week"]["targets"]} == {"A", "B", "C", "D"}
+    assert panels["Last performance run"]["fieldConfig"]["defaults"]["noValue"] == "never run"
+    for title in ("Performance by scoring week", "Review share and matured payments by week"):
+        assert [x["id"] for x in panels[title]["transformations"]] == ["merge", "organize", "sortBy"]
+    assert "transformations" not in panels["Loaded model and policy"]
+
+
+def test_batch_job_cannot_trip_the_service_down_alerts():
+    cfg = yaml.safe_load((PROM / "prometheus.yml").read_text(encoding="utf-8"))
+    job = next(j for j in cfg["scrape_configs"] if j["job_name"] == "performance-monitor")
+    assert job["static_configs"][0]["labels"]["tier"] == "batch"
+    exprs = {r["alert"]: r["expr"] for r in load_rules() if r.get("alert") in ("ServiceDown", "InfraExporterDown")}
+    assert exprs == {"ServiceDown": 'up{tier="app"} == 0', "InfraExporterDown": 'up{tier="infra"} == 0'}
 
 
 def test_login_roles_can_connect_to_riskstream_database():

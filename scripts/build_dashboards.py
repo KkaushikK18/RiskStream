@@ -9,7 +9,7 @@ committed files match this script, and scripts/check_dashboards.py runs every
 query against the live Prometheus.
 
 Infrastructure and model behaviour are separate dashboards (spec section 12).
-Data drift and labelled model performance are Phase 7.
+Data drift is Phase 7 part 3. Labelled performance (Phase 7 part 2) is in the model board.
 """
 
 from __future__ import annotations
@@ -68,7 +68,8 @@ class Board:
               h: int = 8, description: str = "", thresholds: list[tuple[float | None, str]] | None = None,
               options: dict | None = None, decimals: int | None = None, mappings: list | None = None,
               stack: bool = False, min_: float | None = None, max_: float | None = None,
-              soft_max: float | None = None, no_value: str | None = None) -> None:
+              soft_max: float | None = None, no_value: str | None = None,
+              transformations: list[dict] | None = None) -> None:
         defaults: dict = {"unit": unit}
         if no_value is not None:
             defaults["noValue"] = no_value
@@ -108,6 +109,8 @@ class Board:
             "fieldConfig": {"defaults": defaults, "overrides": []},
             "options": options or {},
         }
+        if transformations:
+            p["transformations"] = transformations
         if kind == "timeseries":
             p["options"] = {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
                             "tooltip": {"mode": "multi", "sort": "desc"}, **(options or {})}
@@ -306,9 +309,10 @@ def streaming_board() -> Board:
 
 def model_board() -> Board:
     b = Board("riskstream-model-serving", "RiskStream / Model Serving",
-              "Decisions and score distribution of the served model. Drift and labelled performance: Phase 7.")
+              "Decisions and score distribution of the served model, and performance on matured labels (offline batch). "
+              "Drift: Phase 7 part 3.")
     b.text("**Simulated decision policy on PaySim data.** This board shows what the model decides, not whether it "
-           "is right: delayed-label performance and data drift arrive in Phase 7.", h=2)
+           "is right: see the last row for performance on matured labels. Data drift arrives in Phase 7 part 3.", h=2)
     b.row("Overview")
     b.panel("table", "Loaded model and policy", [("max by (model_version, policy_version, feature_version) "
                                                   "(riskstream_model_info)", "")], w=12, h=4)
@@ -360,6 +364,45 @@ def model_board() -> Board:
          unit="s")
     b.ts("Feature source / s", [("sum by (source) (rate(riskstream_feature_source_total[$__rate_interval]))",
                                  "{{source}}")], unit="ops")
+    b.row("Labelled performance (matured payments only)")
+    b.text("**Simulated labels, offline batch.** Only payments whose label has matured count, using the label's "
+           "simulated *known at* time. *observed* is what the system can see (declined payments are never labelled); "
+           "*oracle* uses the dataset's ground truth, which exists only in a simulation. The gap between them is the "
+           "selection bias. Values come from `monitor-performance --metrics-port 9104` and describe its last run, "
+           "not live traffic. Recall: observed = REVIEW among APPROVE+REVIEW fraud; oracle = REVIEW+DECLINE among "
+           "all fraud.", h=3)
+    b.stat("Last performance run", "max(riskstream_perf_last_run_timestamp_seconds) * 1000", unit="dateTimeAsIso",
+           w=6, no_value="never run", thresholds=[(None, "blue")])
+    b.stat("Review queue limit (performance run)", "max(riskstream_perf_review_queue_limit)", unit="percentunit",
+           w=6, decimals=1, no_value="never run", thresholds=[(None, "blue")])
+    week_sort = {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "week_start"}]}}
+    hide_time = {"Time": True}
+    by = "dataset, week_start, view"
+    b.panel("table", "Performance by scoring week", [
+        (f"max by ({by}) (riskstream_perf_precision)", ""),
+        (f"max by ({by}) (riskstream_perf_recall)", ""),
+        (f"max by ({by}) (riskstream_perf_cost_per_payment)", ""),
+        (f"max by ({by}) (riskstream_perf_calibration_gap)", ""),
+    ], w=24, h=10, options={"showHeader": True, "cellHeight": "sm"},
+        description="One row per week and view. Weeks with too few matured payments are absent (counts only in the "
+                    "report). Cost per payment of the observed view leaves out the cost of wrongly declined payments.",
+        transformations=[
+            {"id": "merge", "options": {}},
+            {"id": "organize", "options": {"excludeByName": hide_time, "renameByName": {
+                "Value #A": "REVIEW precision", "Value #B": "recall", "Value #C": "cost per payment",
+                "Value #D": "calibration gap (predicted - observed)"}}},
+            week_sort])
+    b.panel("table", "Review share and matured payments by week", [
+        ("max by (dataset, week_start) (riskstream_perf_review_share)", ""),
+        ("max by (dataset, week_start) (riskstream_perf_matured_payments)", ""),
+    ], w=24, h=8, options={"showHeader": True, "cellHeight": "sm"},
+        description="Review share uses all payments of the week (decisions are known at once); compare with the "
+                    "review queue limit above. Matured payments are the ones every performance number is based on.",
+        transformations=[
+            {"id": "merge", "options": {}},
+            {"id": "organize", "options": {"excludeByName": hide_time, "renameByName": {
+                "Value #A": "review share", "Value #B": "matured payments"}}},
+            week_sort])
     return b
 
 

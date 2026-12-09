@@ -186,6 +186,8 @@ three generated dashboards: API & Infrastructure, Streaming & Online Features, M
 Every alert links to a section of [docs/incident_runbooks.md](docs/incident_runbooks.md).
 `python scripts/check_dashboards.py` runs every panel query against the live Prometheus.
 Details and measured results: [docs/monitoring.md](docs/monitoring.md).
+`python -m riskstream.cli monitor-performance --dataset ieee_cis` reports weekly precision, recall and cost on
+payments whose labels have matured, observed beside the dataset's truth (simulated labels; Phase 7 part 2).
 
 ## Datasets
 
@@ -336,8 +338,14 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 7 | drift, delayed labels, retraining with Prefect, champion/challenger | in progress: delayed labels done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
 | 8 | shadow and canary deployment, rollback | pending |
 | 9 | load testing, scaling, failure injection | pending |
-| 10 | AWS with Terraform (only with explicit approval) | pending |
-| 11 | CI/CD and hardening | pending |
+| 10 | cloud-ready, not cloud-deployed: Terraform checked with `terraform validate` (no credentials), cost estimate, architecture diagram, deploy/destroy runbook; `apply` is never run | pending |
+| 11 | CI/CD on GitHub Actions without AWS; deploy step written but manual and disabled; hardening | pending |
+
+**Demo options.** The project is not deployed to AWS (cost). It is shown through a recorded walkthrough of the
+scripted local demo ([Phases.md](Phases.md#d1b-demo-options-without-a-cloud-deployment)), this README with
+screenshots and measured numbers, optionally a local Ops console after Phase 8, and optionally a time-boxed VPS or
+Docker Compose demo. Limits: there is no proof of a managed-cloud run, and capacity numbers are from one laptop
+(5.9 GB RAM) only.
 
 ## Limitations
 

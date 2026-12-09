@@ -35,8 +35,8 @@ one with an example. It ends with one full example of the finished system.
   - [Phase 7: Learning from outcomes](#phase-7-learning-from-outcomes)
   - [Phase 8: Safe model rollout](#phase-8-safe-model-rollout)
   - [Phase 9: Load, scale and failure testing](#phase-9-load-scale-and-failure-testing)
-  - [Phase 10: AWS with Terraform](#phase-10-aws-with-terraform)
-  - [Phase 11: CI/CD and hardening](#phase-11-cicd-and-hardening)
+  - [Phase 10: Cloud-ready Terraform, not deployed](#phase-10-cloud-ready-terraform-not-deployed)
+  - [Phase 11: CI/CD on GitHub Actions and hardening](#phase-11-cicd-on-github-actions-and-hardening)
 - [Part D: The finished project, end to end](#part-d-the-finished-project-end-to-end)
 - [Appendix: where things are](#appendix-where-things-are)
 
@@ -100,7 +100,7 @@ flowchart LR
         SH --> API
     end
     subgraph run["Run it for real (Phases 9-11, planned)"]
-        LT[Load and failure tests] --> AWS[AWS with Terraform] --> CI[CI/CD and hardening]
+        LT[Load and failure tests] --> AWS[Cloud-ready Terraform, not deployed] --> CI[CI/CD on GitHub Actions and hardening]
     end
 ```
 
@@ -133,13 +133,13 @@ flowchart LR
 | 5 | Containers and the local environment | **done** | 12 containers in 3 profiles; self-healing Redis rebuild in 199 s |
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
-| 7 | Learning from outcomes | **in progress** (1 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 7 | Learning from outcomes | **in progress** (2 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
-| 10 | AWS with Terraform | planned, **needs your explicit approval** | infrastructure as code, plan first |
-| 11 | CI/CD and hardening | planned | automated tests and delivery, security review |
+| 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
+| 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
 
-Current size: 28 test files, **327 tests passing** (with the live services running), 13 architecture
+Current size: 31 test files, **356 tests** (334 passed and 22 skipped in the last run with the live services stopped; the previous 327 passed with them running), 15 architecture
 decision records, 3 dashboards, 23 alert rules.
 
 ## How the phases hand over to each other
@@ -166,7 +166,7 @@ Each phase's output is the next phase's input. This is the chain, with the concr
 These were set at the start and apply to every phase:
 
 - **No fabricated numbers.** Every metric is measured, and reports state their limits.
-- **No AWS resources are created without your explicit approval.**
+- **No AWS resources are created.** You decided not to deploy because of cost; Terraform is only validated.
 - **You install Python packages.** I update `requirements.txt` and ask.
 - **Each phase ends with a report:** what was implemented, files, decisions, commands, test results,
   known issues and the next command.
@@ -782,14 +782,14 @@ Keep the model correct after it is deployed: measure real performance once label
 scores shift, retrain, and replace the live model only when a candidate is clearly better.
 
 ### Status
-**In progress: part 1 of 5 (delayed labels) is done.** Parts 2 to 5 have not started. See [Progress](#progress) below.
+**In progress: parts 1 and 2 of 5 (delayed labels, performance tracking) are done.** Parts 3 to 5 have not started. See [Progress](#progress) below.
 
 ### Progress
 
 | Part | Status |
 |---|---|
 | **1. Delayed labels** | **Done** |
-| 2. Real performance tracking | not started |
+| **2. Real performance tracking** | **Done** |
 | 3. Drift monitoring | not started (design recommendation recorded below) |
 | 4. Retraining pipeline | not started |
 | 5. Champion/challenger | not started |
@@ -841,7 +841,73 @@ to come from IEEE-CIS.
 
 **Tests.** 24 unit tests for the label process, 15 API tests for delivery (idempotent resend, staged arrival,
 conflicts never overwrite, unknown payments, retry with backoff, wrong role, dry run) and 13 for the lock files.
-The full suite is **327 tests, all passing**, with the live services up.
+The full suite was **327 tests, all passing**, with the live services up.
+
+#### Part 2: real performance tracking (done)
+
+**What was built.** The pure analytics `src/riskstream/monitoring/performance.py`, the inputs
+`performance_sources.py` (IEEE-CIS offline, or the live database), the gauges `performance_metrics.py`, the command
+`python -m riskstream.cli monitor-performance`, and a "Labelled performance" row on the Model Serving dashboard.
+ADR [0015](docs/decisions/0015-performance-on-matured-labels.md) records the design.
+
+**The rules.** A payment is *matured* when its event time plus the dataset's longest chargeback delay (IEEE-CIS 30
+days) is not after "now"; payments inside that window are excluded from every number. A label counts as known only
+by its `label_time`, never `available_at`. The *observed* view is what the system can see (APPROVE and REVIEW
+payments; declined payments are never labelled). The *oracle* view uses the dataset's truth for all payments, which
+only a simulation has; the difference is the selection bias. Weekly buckets start at the simulation epoch; a week with
+fewer than 200 matured payments shows counts only. Review share uses all payments of the week against the policy
+limit.
+
+**Measured on IEEE-CIS** (model `20261124083727-ieee_cis-lightgbm_no_behavior`, policy `ieee-1.1.0`, scored on the
+validation and test splits, 172,979 payments; 92 s and 986 MB peak memory). Labels are simulated.
+
+| Default maturity (720 h) | Observed | Oracle | Bias (oracle - observed) |
+|---|---:|---:|---:|
+| REVIEW precision | 25.4% | 25.4% | 0.0 points |
+| Recall of REVIEW | 31.1% | 16.6% | -14.5 points |
+| Recall of REVIEW + DECLINE | not observable | 63.3% | |
+| Expected cost per matured payment | 2.590 | 2.905 | 0.315 (all of it wrongly declined legitimate payments, 27,563 in total) |
+| Mean predicted vs observed fraud rate | 1.822% vs 1.830% | 3.367% vs 3.367% | |
+
+- Of 172,979 payments, **87,549 matured and 85,430 were excluded as unmatured**: the whole validation split matured, but only 3,895 of
+  the 89,325 test payments did (the first day), because the data ends on day 181 and the test period starts on day 151.
+  Weeks of June 4 to June 25 have no performance numbers. That is the maturity rule working.
+- Declined payments hide 1,378 of the 2,948 matured fraud payments (1,570 are visible as labels). The observed recall
+  therefore says "31%" where the like-for-like true value is 17%, and the system's real recall (REVIEW + DECLINE) is
+  63%, which labels alone can never show.
+- Calibration is close to exact on these weeks (gap -0.001 points, Brier 0.0187, ECE 0.0020), but the validation weeks
+  are the period the thresholds and calibrator were tuned on, so this is optimistic.
+- Review share over all 172,979 payments was 2.51% against the 3% limit; the weeks of June 11 (3.10%) and June 25
+  (3.03%) were above it.
+
+| Shorter maturity (240 h), same run | Observed | Oracle |
+|---|---:|---:|
+| Matured / excluded payments | 146,835 / 26,144 | |
+| REVIEW precision | 22.55% | 22.58% |
+| Recall of REVIEW | 30.3% | 16.4% |
+| Expected cost per matured payment | 2.549 | 2.934 |
+
+With 240 h, the three test weeks of June 4 to June 18 become measurable: oracle REVIEW precision was 18.2%, 18.6% and
+22.4% (week of June 18 partly matured), against 23% to 33% on the four validation weeks, and the cost bias grows to
+56,623, of which 50,412 is the wrongly declined payments and about 6,211 is fraud whose chargeback has not arrived
+yet. That second part is the late-label bias that the 720 h rule avoids. The longest delays are 30 days.
+
+**PaySim.** The live database was not reachable in this run, so `monitor-performance --dataset paysim` was not run.
+The Part 1 result stands: of 27,309 payments, 268 were declined (exactly the fraud payments), there are no chargebacks
+and only 39 analyst confirmations of legitimate payments. **PaySim has almost no fraud labels, so there is nothing to
+measure there.** Meaningful results come from IEEE-CIS.
+
+**No Prometheus alert was added (deliberate).** The gauges come from an on-demand host command, so a stale value would
+drive any alert, and an alert needs a promtool test, which needs Docker (not running). `ReviewQueueOverCapacity`
+already covers the live queue share. The new scrape job `performance-monitor` has `tier: batch`, so it cannot trip
+`ServiceDown` or `InfraExporterDown`.
+
+**Tests.** 29 new tests: 20 for the analytics (unmatured excluded, `label_time` not `available_at`, a hand-counted
+six-cell bias frame, cost equal to `policy_cost`, weekly bucketing, review share, calibration, empty and edge cases,
+gauges), 4 for the sources and the parser, 3 for the live database input (SQLite, through the real API) and 2 for the
+dashboard and scrape config. The last full run, with the live services stopped, was **334 passed, 22 skipped** (356
+tests); the skips are the tests that need PostgreSQL, Redis, Kafka or Docker, including the promtool test. Ruff is
+clean. The dashboard check against a live Prometheus was not run (Docker is down).
 
 ### Built on
 
@@ -943,7 +1009,7 @@ lock, require identical versions in both files, and reject development builds.
 - **Simulated labels** are not real chargebacks. Nothing in Phase 7 says how well this works on real fraud.
 - **Time span:** random delays up to 30 days mean the last month of each dataset has few matured labels; the
   monitoring windows are chosen with that in mind.
-### Example workflow *(steps 1 and 2 work today; the rest is illustrative)*
+### Example workflow *(steps 1 to 3 work today; the rest is illustrative)*
 ```powershell
 # 1. replay a stretch of traffic; labels are held back
 python -m riskstream.cli replay --dataset paysim --from-step <next> --steps 24 --rate 100 --barrier
@@ -953,8 +1019,9 @@ python -m riskstream.cli send-labels --dataset paysim --dry-run                 
 python -m riskstream.cli send-labels --dataset paysim                           # send everything known by the latest scored step
 python -m riskstream.cli send-labels --dataset paysim --as-of-step 640           # move the simulated clock; only new labels are created
 
-# 3. look at real performance on matured payments, and at drift (planned)
-python -m riskstream.cli monitor-performance --dataset paysim --by week
+# 3. look at real performance on matured payments (works today), and at drift (planned)
+python -m riskstream.cli monitor-performance --dataset ieee_cis --bundle models/candidates/<bundle> --policy models/policies/<bundle>/<policy>.json
+python -m riskstream.cli monitor-performance --dataset ieee_cis --maturity-hours 240      # shorter maturity: shows the late-label bias
 python -m riskstream.cli drift-report --dataset ieee_cis --reference train --current "days 151-181"
 
 # 4. a drift alert fires, or the schedule triggers: retrain and compare (planned)
@@ -1078,14 +1145,20 @@ failure, and a table "failure, detection time, behaviour, runbook worked".
 
 ---
 
-## Phase 10: AWS with Terraform
+## Phase 10: Cloud-ready Terraform, not deployed
 
 ### Goal
-Describe the whole system as code so it can be created, reviewed and destroyed repeatably in the cloud.
+Describe the whole system as code so that it *could* be created, reviewed and destroyed in the cloud, without
+paying for or running anything there. The project is **cloud-ready, not cloud-deployed.**
 
 ### Status
-Planned. **No AWS resources will be created without your explicit approval.** The order is: design, cost
-estimate, `terraform plan` for you to read, and only then an approved apply.
+Planned. **Decision (you, because of cost): nothing is deployed to AWS.** No AWS account, credentials or resources
+are used, and `terraform apply` is never run. The deliverables are:
+- Terraform code that passes `terraform init -backend=false` and `terraform validate` (these need no credentials;
+  `terraform plan` needs them, so it is not part of this phase);
+- a cost estimate, written from AWS's published prices and labelled as an estimate;
+- an architecture diagram;
+- a deploy and destroy runbook, written but never executed.
 
 ### Built on
 Phase 9 (the capacity numbers and the sizing guide), Phase 5 (the container image and the service layout), Phase 6
@@ -1097,47 +1170,46 @@ Phase 9 (the capacity numbers and the sizing guide), Phase 5 (the container imag
   a Kafka-compatible broker (managed Kafka, or a single Redpanda instance to control cost), object storage for
   model files, a secrets store, a load balancer, and IAM with least privilege.
 - **Monitoring in the cloud:** managed Prometheus and Grafana, or the same tools hosted.
-- **Cost controls:** a cost estimate before anything is applied, a budget alert, a small footprint, and a one-command
-  teardown.
-- **Environments:** a minimal one for demonstration, defined with variables.
+- **Cost controls:** a cost estimate, a budget alert defined in code, a small footprint, and a teardown step in the
+  runbook.
+- **Environments:** a minimal one, defined with variables.
+- **Honest limits:** the code is checked for syntax and internal consistency only. It has never created a real
+  resource, so it may still fail at apply time (permissions, quotas, service limits, wrong sizes).
 
 ### Handed to the next phase
-Infrastructure code and environment definitions that the delivery pipeline can plan and apply.
+Terraform code that Phase 11 validates in CI (`terraform validate`, no credentials).
 
 ### Left for the next phase
-Automation: nothing is deployed by a pipeline yet.
+Automation: CI checks the code; nothing is deployed.
 
 ### Risks and open decisions
 - **Cost:** managed Kafka and databases are not cheap for a learner; choices are made together with a number.
 - **Data:** PaySim and IEEE-CIS stay out of version control; IEEE-CIS is Kaggle competition data and must not be
   redistributed.
-- **Decisions needed from you** when we get there: whether to deploy at all, the region, the budget, and the
-  broker choice.
+- **Decided:** do not deploy (cost). If you ever change this, it needs a new explicit approval, a budget and a
+  `terraform plan` you have read first.
 
 ### Example workflow *(illustrative)*
 ```powershell
 cd infrastructure\terraform\envs\demo                       # (planned)
-terraform init
-terraform plan -out plan.out                                # you read this; nothing is created
-terraform show -json plan.out | python ..\..\scripts\cost_estimate.py    # (planned) estimated monthly cost
-# only after your explicit approval:
-terraform apply plan.out
-# when finished:
-terraform destroy
+terraform init -backend=false                               # no credentials, no state in the cloud
+terraform validate                                          # checks the code is well formed
+# NEVER run: terraform apply
 ```
-What you would see: a plan listing every resource, an estimated monthly cost, and after approval a running copy
-of the stack that the same Grafana dashboards can observe.
+What you would see: `Success! The configuration is valid.` The runbook documents the apply and destroy commands
+for a future reader, but they are not run here.
 
 ---
 
-## Phase 11: CI/CD and hardening
+## Phase 11: CI/CD on GitHub Actions and hardening
 
 ### Goal
-Make every change prove itself automatically, deliver safely, and close the security gaps that a laptop project
-can ignore.
+Make every change prove itself automatically on GitHub Actions, without any AWS account, and close the security
+gaps that a laptop project can ignore.
 
 ### Status
-Planned.
+Planned. The deploy step is **written but manual and disabled** (it runs only if someone triggers it by hand and
+supplies cloud credentials, which this project does not have). The pipeline checks and builds; it does not deploy.
 
 ### Built on
 Everything before it: the test suite (275 tests), promtool tests, dashboard checks, the container image, the
@@ -1147,9 +1219,11 @@ Terraform from Phase 10, and the rollout and rollback mechanism from Phase 8.
 - **Continuous integration** on every pull request: lint, unit and API tests, integration tests with service
   containers, promtool alert tests, dashboard and config checks, image build, vulnerability scan, dependency audit
   and `terraform validate`.
-- **Continuous delivery:** build and push the image, deploy to a staging environment, run smoke tests, use the
-  canary and rollback from Phase 8, and require a human approval for production.
-- **Credentials without long-lived keys** (federated identity), and secrets only in a secrets store.
+- **Delivery, written but not run:** a manual-trigger (`workflow_dispatch`), disabled deploy job that would push the
+  image, deploy to staging, smoke test, and use the canary and rollback from Phase 8 with a human approval for
+  production. It is not exercised, so it is unproven.
+- **Credentials:** none needed by CI. The disabled deploy job is written for federated identity (no long-lived
+  keys), and secrets would live in a secrets store.
 - **Model artifact safety:** model bundles are pickles, so loading them must be restricted to trusted, checksummed
   storage; bundles get signed or hash-verified.
 - **Hardening review:** a threat model, API key rotation, database role review, rate limiting at the edge, and a
@@ -1166,14 +1240,11 @@ with the BAF dataset, and a benchmark on the Credit Card dataset.
 ### Example workflow *(illustrative)*
 ```text
 git push origin feature/new-threshold
-  -> CI: ruff, 275+ tests, promtool, dashboards, image build, scan        (all must pass)
+  -> CI on GitHub Actions: ruff, tests, promtool, dashboards, image build, scan, terraform validate  (all must pass)
   -> merge to main
-  -> CD: push image, deploy to staging, smoke test (score a payment, check /health/ready)
-  -> approval (you)
-  -> canary 5% -> guardrails green -> 100%       (or automatic rollback)
+  -> deploy job: disabled, manual trigger only (not run in this project)
 ```
-What you would see: a pull request with a list of green checks, a deployment record, and a release that either
-completes or rolls back without anyone touching a server.
+What you would see: a pull request with a list of green checks. No deployment happens.
 
 ---
 
@@ -1203,6 +1274,23 @@ Run these in order. Each step says what to say about it.
 98% of fraud the amount equals the sender's whole balance. Remove that and it drops to 0.62. So I also trained on
 real e-commerce data (IEEE-CIS), where the honest number is 0.556 PR-AUC, with sourced costs and a review-queue
 limit I can defend."
+
+## D1b. Demo options without a cloud deployment
+
+Because the project is cloud-ready but not cloud-deployed, it is shown in these ways:
+
+1. **Recorded walkthrough** of the scripted local demo in D1 above (stack up, replay, Grafana, Redis pause and
+   recovery). This is the main option and costs nothing.
+2. **README with screenshots and measured numbers** (dashboards, test counts, latency, evaluation results), each
+   number tied to the report or command that produced it.
+3. **Optional local Ops console** after Phase 8, a small page for decisions, review queue and model rollout state.
+   Only if you want a visual front end; it runs on the laptop.
+4. **Optional time-boxed VPS or Docker Compose demo:** the same Compose stack on one rented server for a few hours,
+   then deleted. It is optional, costs a small amount, and is not required.
+
+**Honest limits.** There is no proof of a run on a managed cloud service, and the Terraform has never been applied.
+Capacity and latency numbers (for example the 40 ms p95) were measured on one laptop with 5.9 GB of RAM and
+are laptop-only; they do not predict cloud capacity. Say so when presenting.
 
 ## D2. A week in the finished system *(illustrative)*
 
@@ -1256,16 +1344,16 @@ sequenceDiagram
 | 12 | Next day | The challenger scores real traffic in the background (shadow) and its decisions are only recorded. Agreement with the live model and the would-be queue are reviewed. | 8 |
 | 13 | Following days | The challenger decides 5%, then 25%, then 100% of traffic. If error rate, latency, queue share or score distribution leaves its limits, the system rolls back automatically. | 8 |
 | 14 | Before launch | Load tests found the saturation point and the first bottleneck; failure injection confirmed every alert and runbook. The SLOs and alert thresholds come from those measurements. | 9 |
-| 15 | Deployment | The same system is created in AWS from Terraform, after a plan and a cost estimate you approved, and can be destroyed with one command. | 10 |
-| 16 | Every change | A pull request runs lint, tests, alert tests, dashboard checks, an image build and security scans; delivery uses the canary and rollback above, with secrets and model files protected. | 11 |
+| 15 | Cloud readiness | The cloud version is described in Terraform that passes `terraform validate`, with a cost estimate, an architecture diagram and a deploy/destroy runbook. It is never applied, so no cloud run exists. | 10 |
+| 16 | Every change | A pull request runs lint, tests, alert tests, dashboard checks, an image build and security scans on GitHub Actions, without AWS. A deploy step is written but manual and disabled. Secrets and model files are protected. | 11 |
 
 ### The one-paragraph summary
 RiskStream receives a payment, answers APPROVE, REVIEW or DECLINE in about 40 ms using point-in-time features and
 a calibrated, cost-tuned model, and records every decision in a way that cannot lose or duplicate it. A stream
 keeps account history fresh; monitoring and runbooks keep it healthy. Delayed labels measure how good it really
 is, drift detection and retraining keep it current, and a champion-challenger process with shadow, canary and
-rollback replaces the model without risk. Load and failure tests set its limits, Terraform describes the cloud
-version, and an automated pipeline delivers each change. It is built on a simulator and one real anonymized
+rollback replaces the model without risk. Load and failure tests set its limits, Terraform describes a cloud
+version (validated, never deployed), and an automated pipeline checks each change. It is built on a simulator and one real anonymized
 dataset, and says so wherever it reports a number.
 
 ---
