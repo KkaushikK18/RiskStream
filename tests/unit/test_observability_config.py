@@ -18,6 +18,7 @@ import pytest
 import yaml
 from prometheus_client import REGISTRY
 
+import riskstream.monitoring.drift_metrics  # noqa: F401
 import riskstream.monitoring.metrics  # noqa: F401  (registers collectors)
 import riskstream.monitoring.performance_metrics  # noqa: F401
 import riskstream.monitoring.stream_metrics  # noqa: F401
@@ -33,7 +34,7 @@ EXTERNAL_PREFIXES = ("pg_", "redis_", "redpanda_", "process_")
 EXTERNAL_NAMES = {"up", "ALERTS", "vector"}
 PROMQL_WORDS = {
     "sum", "max", "min", "count", "avg", "by", "without", "rate", "increase", "histogram_quantile", "clamp_min",
-    "or", "and", "unless", "on", "ignoring", "le", "vector", "bool", "offset", "irate", "abs",
+    "or", "and", "unless", "on", "ignoring", "le", "vector", "bool", "offset", "irate", "abs", "time",
 }
 
 
@@ -243,10 +244,31 @@ def test_performance_panels_exist_are_instant_and_use_registered_metrics():
     assert "transformations" not in panels["Loaded model and policy"]
 
 
+def test_drift_panels_exist_are_instant_and_use_registered_metrics():
+    panels = {p["title"]: p for f, p in _panels() if f == "riskstream-model-serving.json"}
+    for title in ("Last drift run", "Drifted features (latest window)", "Score PSI (latest window)", "Drift by window"):
+        p = panels[title]
+        assert p["targets"], title
+        for t in p["targets"]:
+            assert t.get("instant") is True and t.get("range") is False, title
+            names = {n for n in metric_names(t["expr"]) if n.startswith("riskstream_drift_")}
+            assert names and all(known_metric(n, set()) for n in names), (title, names)
+    assert {t["refId"] for t in panels["Drift by window"]["targets"]} == {"A", "B", "C", "D"}
+
+
+def test_drift_alerts_are_guarded_against_stale_runs_and_use_registered_metrics():
+    rules = {r["alert"]: r for r in load_rules() if r.get("alert") in ("FeatureDriftWidespread", "ScoreDistributionDrift")}
+    assert set(rules) == {"FeatureDriftWidespread", "ScoreDistributionDrift"}
+    for r in rules.values():
+        assert "riskstream_drift_last_run_timestamp_seconds" in r["expr"], r["alert"]
+        assert all(known_metric(n, set()) for n in metric_names(r["expr"]) if n.startswith("riskstream_drift_"))
+
+
 def test_batch_job_cannot_trip_the_service_down_alerts():
     cfg = yaml.safe_load((PROM / "prometheus.yml").read_text(encoding="utf-8"))
-    job = next(j for j in cfg["scrape_configs"] if j["job_name"] == "performance-monitor")
-    assert job["static_configs"][0]["labels"]["tier"] == "batch"
+    for name in ("performance-monitor", "drift-monitor"):
+        job = next(j for j in cfg["scrape_configs"] if j["job_name"] == name)
+        assert job["static_configs"][0]["labels"]["tier"] == "batch"
     exprs = {r["alert"]: r["expr"] for r in load_rules() if r.get("alert") in ("ServiceDown", "InfraExporterDown")}
     assert exprs == {"ServiceDown": 'up{tier="app"} == 0', "InfraExporterDown": 'up{tier="infra"} == 0'}
 

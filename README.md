@@ -188,6 +188,8 @@ Every alert links to a section of [docs/incident_runbooks.md](docs/incident_runb
 Details and measured results: [docs/monitoring.md](docs/monitoring.md).
 `python -m riskstream.cli monitor-performance --dataset ieee_cis` reports weekly precision, recall and cost on
 payments whose labels have matured, observed beside the dataset's truth (simulated labels; Phase 7 part 2).
+`python -m riskstream.cli drift-report --current val test` reports feature and score drift per week against the
+training data, with a control run (Phase 7 part 3).
 
 ## Datasets
 

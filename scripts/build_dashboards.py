@@ -9,7 +9,7 @@ committed files match this script, and scripts/check_dashboards.py runs every
 query against the live Prometheus.
 
 Infrastructure and model behaviour are separate dashboards (spec section 12).
-Data drift is Phase 7 part 3. Labelled performance (Phase 7 part 2) is in the model board.
+Labelled performance (Phase 7 part 2) and drift (part 3) are rows of the model board.
 """
 
 from __future__ import annotations
@@ -403,6 +403,31 @@ def model_board() -> Board:
             {"id": "organize", "options": {"excludeByName": hide_time, "renameByName": {
                 "Value #A": "review share", "Value #B": "matured payments"}}},
             week_sort])
+    b.row("Data and score drift (offline batch)")
+    b.text("**Drift against the training data.** Values come from `drift-report --metrics-port 9105` and describe "
+           "its last run. A feature is *drifted* when PSI >= 0.25. Score PSI compares the model's scores with a "
+           "baseline window, not with training data (a model scores its own training data differently). Alerts "
+           "`FeatureDriftWidespread` (>= 10% of features) and `ScoreDistributionDrift` (score PSI >= 0.25).", h=3)
+    b.stat("Last drift run", "max(riskstream_drift_last_run_timestamp_seconds) * 1000", unit="dateTimeAsIso",
+           w=6, no_value="never run", thresholds=[(None, "blue")])
+    b.stat("Drifted features (latest window)", "max(riskstream_drift_latest_features_drifted_share)",
+           unit="percentunit", w=6, decimals=1, no_value="never run",
+           thresholds=[(None, "green"), (0.10, "red")])
+    b.stat("Score PSI (latest window)", "max(riskstream_drift_latest_score_psi)", w=6, decimals=3,
+           no_value="never run", thresholds=[(None, "green"), (0.10, "yellow"), (0.25, "red")])
+    b.panel("table", "Drift by window", [
+        ("max by (dataset, window_start_day) (riskstream_drift_features_drifted_share)", ""),
+        ("max by (dataset, window_start_day) (riskstream_drift_max_feature_psi)", ""),
+        ("max by (dataset, window_start_day) (riskstream_drift_score_psi)", ""),
+        ("max by (dataset, window_start_day) (riskstream_drift_review_share_change)", ""),
+    ], w=24, h=8, options={"showHeader": True, "cellHeight": "sm"},
+        description="One row per full window (a partial window at the end of the data is in the report only).",
+        transformations=[
+            {"id": "merge", "options": {}},
+            {"id": "organize", "options": {"excludeByName": hide_time, "renameByName": {
+                "Value #A": "features drifted", "Value #B": "largest feature PSI", "Value #C": "score PSI",
+                "Value #D": "REVIEW share change"}}},
+            {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "window_start_day"}]}}])
     return b
 
 

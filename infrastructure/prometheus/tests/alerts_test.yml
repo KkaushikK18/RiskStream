@@ -486,3 +486,89 @@ tests:
     exp_samples:
     - labels: 'riskstream:decisions:increase24h'
       value: 1200
+- name: widespread feature drift fires after 5 minutes of a fresh run
+  interval: 1m
+  input_series:
+  - series: riskstream_drift_latest_features_drifted_share{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.2x30
+  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0x30
+  alert_rule_test:
+  - eval_time: 3m
+    alertname: FeatureDriftWidespread
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: FeatureDriftWidespread
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: drift-monitor
+        instance: "h:9105"
+        dataset: ieee_cis
+      exp_annotations:
+        summary: 20% of model features drifted from the training data in the latest window
+        description: "At least 10% of features have PSI >= 0.25 against the reference. Open the drift report in reports/drift/ to see which."
+        runbook_url: docs/incident_runbooks.md#featuredriftwidespread
+- name: a few drifted features do not alert
+  interval: 1m
+  input_series:
+  - series: riskstream_drift_latest_features_drifted_share{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.047x30
+  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: FeatureDriftWidespread
+    exp_alerts: []
+- name: a stale drift run (older than 8 days) never alerts
+  interval: 4m
+  input_series:
+  - series: riskstream_drift_latest_features_drifted_share{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.5x3300
+  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0x3300
+  - series: riskstream_drift_latest_score_psi{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.9x3300
+  alert_rule_test:
+  - eval_time: 7d
+    alertname: FeatureDriftWidespread
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: drift-monitor
+        instance: "h:9105"
+        dataset: ieee_cis
+      exp_annotations:
+        summary: 50% of model features drifted from the training data in the latest window
+        description: "At least 10% of features have PSI >= 0.25 against the reference. Open the drift report in reports/drift/ to see which."
+        runbook_url: docs/incident_runbooks.md#featuredriftwidespread
+  - eval_time: 9d
+    alertname: FeatureDriftWidespread
+    exp_alerts: []
+  - eval_time: 9d
+    alertname: ScoreDistributionDrift
+    exp_alerts: []
+- name: score drift fires at PSI 0.25 and not below
+  interval: 1m
+  input_series:
+  - series: riskstream_drift_latest_score_psi{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.3x30
+  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0x30
+  - series: riskstream_drift_latest_score_psi{job="drift-monitor", instance="h:9105", dataset="clean"}
+    values: 0.1x30
+  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="clean"}
+    values: 0x30
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: ScoreDistributionDrift
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: drift-monitor
+        instance: "h:9105"
+        dataset: ieee_cis
+      exp_annotations:
+        summary: Model score distribution shifted (PSI 0.30) against the baseline window
+        description: "The scores the model produces no longer look like the baseline, so the policy thresholds and the review queue size may no longer fit."
+        runbook_url: docs/incident_runbooks.md#scoredistributiondrift

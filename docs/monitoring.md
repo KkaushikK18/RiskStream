@@ -2,8 +2,8 @@
 
 Prometheus scrapes every RiskStream process and the infrastructure exporters,
 evaluates recording and alert rules, and Grafana shows three provisioned dashboards.
-Data drift is Phase 7 part 3. Labelled model performance (Phase 7 part 2) is described under
-"Performance on matured labels" below; this phase covers service, pipeline and decision behaviour.
+Labelled model performance (Phase 7 part 2) and drift (part 3) are described under
+"Performance on matured labels" and "Drift" below; this phase covers service, pipeline and decision behaviour.
 
 ```mermaid
 flowchart LR
@@ -91,6 +91,18 @@ in `.env`, because Prometheus in a container reaches the host through `host.dock
 describe the last run, not live traffic. No alert was added: a stale gauge would drive it, and
 `ReviewQueueOverCapacity` already covers the live queue share.
 
+## Drift (Phase 7 part 3)
+`python -m riskstream.cli drift-report --current val test --window-days 7` compares each 7-day window of the IEEE-CIS
+validation and test splits with a 50,000-row sample of the training split (features) and with a baseline window, the
+first 14 days after training (score and decision mix). It writes `reports/drift/*.json` and `.md`: PSI and KS per
+feature, score PSI, decision-mix change, fraud-rate change, and a control run (two halves of the training sample must
+flag nothing). A feature is drifted at PSI >= 0.25. It needs about 1.5 GB of memory. Design:
+[ADR 0016](decisions/0016-drift-monitoring.md).
+
+For the dashboard row, keep it running with `--metrics-port 9105` (and `METRICS_HOST=0.0.0.0`, as above). The scrape job
+`drift-monitor` has `tier: batch`. The alerts `FeatureDriftWidespread` and `ScoreDistributionDrift` ignore a run older
+than 8 days. A partial window at the end of the data is in the report but not exported.
+
 ## Alerts
 
 | Group | Alerts |
@@ -100,6 +112,7 @@ describe the last run, not live traffic. No alert was added: a stale gauge would
 | features | OnlineStoreUnusable (10m), FeatureFallbackHigh (>20%, 10m) |
 | streaming | ConsumerBlocked (2m), FeatureConsumerStalled (>60 s), ConsumerLagHigh (>1000, 5m), OutboxBacklogStale (>60 s, 2m), DeadLetters, RedpandaUnavailablePartitions |
 | decisions | ReviewQueueOverCapacity (24 h share of REVIEW above the policy limit for 1 h, with at least 500 decisions) |
+| drift | FeatureDriftWidespread (>= 10% of features with PSI >= 0.25, 5m), ScoreDistributionDrift (score PSI >= 0.25, 5m); both silent if the last run is over 8 days old |
 | capacity | PostgresConnectionsHigh (>80%), RedisMemoryHigh (>85% of maxmemory), ProcessMemoryNearLimit (~85% of container limit), RedpandaDiskLow |
 
 Thresholds are set from measured local behaviour: `/v1/score` p95 about 40 ms,

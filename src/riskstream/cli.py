@@ -315,6 +315,62 @@ def cmd_monitor_performance(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_drift_report(args: argparse.Namespace) -> int:
+    """Feature, score, decision-mix and fraud-rate drift per window against a reference (Phase 7 part 3)."""
+    from pathlib import Path
+
+    from riskstream.config import PROJECT_ROOT, get_settings
+    from riskstream.monitoring import drift
+    from riskstream.monitoring import performance_sources as psrc
+    from riskstream.monitoring.drift_sources import ieee_cis_windows
+
+    started = time.time()
+    bundle = Path(args.bundle) if args.bundle else psrc.default_bundle("ieee_cis")
+    policy = Path(args.policy) if args.policy else psrc.default_policy(bundle, "ieee_cis")
+    src = ieee_cis_windows(bundle, policy, args.current, window_days=args.window_days,
+                           baseline_days=args.baseline_days, ref_rows=args.reference_rows)
+    feats = src["features"]
+    # Control: two random halves of the reference sample are the same distribution, so nothing should be flagged.
+    ref_df = src["ref"]["features"].sample(fraction=1.0, shuffle=True, seed=1)
+    half = len(ref_df) // 2
+    control = drift.feature_drift(ref_df[:half], ref_df[half:], feats)
+    control_drifted = sum(1 for c in control if c["status"] == "drifted")
+    base = drift.window_report(src["ref"], src["baseline"], feats)
+    windows = []
+    for w in src["windows"]:
+        rep = drift.window_report(src["ref"], w["block"], feats)
+        windows.append({"label": w["label"], "start_day": w["start_day"], "partial": w["partial"], **rep})
+    report = {"meta": src["meta"] | {"dataset": "ieee_cis", "runtime_seconds": round(time.time() - started, 1),
+                                      "psi_drifted": drift.PSI_DRIFTED, "psi_moderate": drift.PSI_MODERATE},
+              "control_same_distribution": {"features": len(control), "drifted": control_drifted,
+                                            "max_psi": max((c["psi"] or 0.0) for c in control)},
+              "baseline_vs_train": {k: base.get(k) for k in ("rows", "features_drifted", "drifted_share", "max_psi")},
+              "windows": windows}
+    out = PROJECT_ROOT / "reports" / "drift"
+    out.mkdir(parents=True, exist_ok=True)
+    stem = f"ieee_cis-{src['meta']['model_version']}-{'-'.join(args.current)}-w{args.window_days}"
+    (out / f"{stem}.json").write_text(json.dumps(report, indent=2, default=str))
+    (out / f"{stem}.md").write_text(drift.render_markdown(report, f"Drift: {stem}"))
+    print(json.dumps({"report": str(out / f"{stem}.json"), "meta": report["meta"],
+                      "control_same_distribution": report["control_same_distribution"],
+                      "baseline_vs_train": report["baseline_vs_train"],
+                      "windows": [{k: w.get(k) for k in ("label", "rows", "drifted_share", "max_psi")} | {
+                          "score_psi": (w.get("score") or {}).get("psi")} for w in windows]}, indent=2, default=str))
+    if args.metrics_port:
+        from prometheus_client import start_http_server
+
+        from riskstream.monitoring import drift_metrics
+        drift_metrics.publish(report, "ieee_cis")
+        start_http_server(args.metrics_port, addr=get_settings().metrics_host)
+        logger.info("drift gauges on port %d; Ctrl+C to stop", args.metrics_port)
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="riskstream")
     sub = p.add_subparsers(dest="command", required=True)
@@ -407,6 +463,19 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Weeks with fewer matured payments show counts only (default 200)")
     mp.add_argument("--metrics-port", type=int, help="Serve the results as Prometheus gauges on this port")
     mp.set_defaults(func=cmd_monitor_performance)
+    dr = sub.add_parser("drift-report",
+                        help="Feature, score and decision drift per window against training data (Phase 7)")
+    dr.add_argument("--dataset", default="ieee_cis", choices=["ieee_cis"])
+    dr.add_argument("--bundle", help="Model bundle directory (default: newest candidate)")
+    dr.add_argument("--policy", help="Policy file (default: newest of the configured policy version)")
+    dr.add_argument("--current", nargs="+", default=["val", "test"], choices=["val", "test"],
+                    help="Splits whose time-ordered windows are compared (default val test)")
+    dr.add_argument("--window-days", type=int, default=7, help="Window length in days (default 7)")
+    dr.add_argument("--baseline-days", type=int, default=14,
+                    help="First days of the current splits used as the score/decision reference (default 14)")
+    dr.add_argument("--reference-rows", type=int, default=50000, help="Training rows sampled as the feature reference")
+    dr.add_argument("--metrics-port", type=int, help="Serve the results as Prometheus gauges on this port")
+    dr.set_defaults(func=cmd_drift_report)
 
     from riskstream.streaming.cli_commands import register as register_streaming
 

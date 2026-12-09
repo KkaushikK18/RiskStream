@@ -651,3 +651,39 @@ rules engine (for example for blocklists) in front of the model.
   `infrastructure/prometheus/prometheus.yml`, three new test files, `tests/unit/test_observability_config.py`,
   `docs/decisions/0015-performance-on-matured-labels.md`, `docs/monitoring.md`, `Phases.md`, `README.md`, `notes.md`.
   Nothing committed.
+
+## 15. Phase 7 part 3: drift monitoring
+
+- **Phase:** 7, part 3 of 5.
+- **Before:** nothing compared recent traffic with the training data. Part 2 measured performance, but labels arrive
+  weeks late, so a model could go wrong a month before performance showed it.
+- **Change:** `src/riskstream/monitoring/drift.py` (PSI, KS, score drift, decision mix, fraud rate, Markdown report),
+  `drift_sources.py` (reference sample, baseline window, weekly windows), `drift_metrics.py` (gauges), the command
+  `drift-report`, a "Data and score drift" row on the Model Serving dashboard, a `drift-monitor` scrape job
+  (`tier: batch`, port 9105), alerts `FeatureDriftWidespread` and `ScoreDistributionDrift` with a freshness guard,
+  runbook sections, and ADR 0016.
+- **Rules (fixed before the first real run):** drifted at PSI >= 0.25; alerts at >= 10% of features drifted or score
+  PSI >= 0.25; windows under 500 rows are not evaluated; features are compared with a 50,000-row training sample, the
+  score with a baseline window (the first 14 days after training), because a model scores its own training data
+  differently from new data.
+- **Result (IEEE-CIS, model `20261124083727-ieee_cis-lightgbm_no_behavior`, 407 features, val + test, 96 s, 1.46 GB
+  peak):** the control (two halves of the training sample) flagged 0 of 407 features (largest PSI 0.0015). The real
+  weekly windows flagged 4 to 19 of 407 features (1.0% to 4.7%), score PSI 0.001 to 0.026 (stable), REVIEW share up
+  0.15 to 1.11 points over the baseline. No window reached the 10% alert level.
+- **Injected drift (real window days 142-148):** +1 SD added to 60 randomly chosen continuous columns. The drifted
+  share rose from 4.7% to 12.8% (above the alert level) and 34 of the 60 injected columns were flagged. The other 26
+  are skewed columns where 1 SD is mostly outlier spread, so the bulk of the distribution barely moved.
+- **Finding:** the largest PSI values in the last windows come from a change in how often fields are missing (the `V`
+  and `M` columns, with KS below 0.04) and from `day_of_week` in a partial final week, not from shifted values. The
+  runbook tells the operator to check the source first. The fraud rate was lower than the training rate in two weeks
+  (z -3.9, -3.6), higher in the last (z 2.0).
+- **Limits:** the data is one simulated period, so these are mechanism checks. Fraud rate uses dataset truth. The
+  evidence is not about a real attack. The Evidently HTML report was not built (own report only; ADR 0016).
+  The live dashboard check against Prometheus was not run.
+- **Tests:** 16 new unit tests (known PSI value, shifts flagged, clean not flagged, edge cases, gauges, report), 2
+  new config tests, 4 new promtool cases (fires, below threshold, stale run silent, score drift). Full run with live
+  services: 374 passed. Ruff clean.
+- **Files changed:** `src/riskstream/monitoring/drift*.py`, `src/riskstream/cli.py`, `scripts/build_dashboards.py`, the
+  Model Serving dashboard JSON, `infrastructure/prometheus/{alerts.yml,prometheus.yml,tests/alerts_test.yml}`,
+  `tests/unit/{test_drift.py,test_observability_config.py}`, `docs/{incident_runbooks.md,monitoring.md}`,
+  `docs/decisions/0016-drift-monitoring.md`, `Phases.md`, `README.md`, `notes.md`. Nothing committed.

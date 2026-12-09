@@ -264,6 +264,48 @@ window clears slowly: it takes up to a day after the cause ends.
 queue at limit x 0.75. Measured on validation, the daily share has a standard deviation twice the random
 sampling noise, and the queue grew 19% between the two halves of validation, so a policy planned exactly
 at the limit would alert from the first day.
+## FeatureDriftWidespread
+
+**Meaning.** In the newest full window of the last `drift-report` run, at least 10% of the model's features have a
+PSI of 0.25 or more against the training sample. The alert is silent when the last run is older than 8 days, so a
+forgotten job does not alert forever. The thresholds were fixed before the first real run (ADR 0016).
+
+**Impact.** Warning. Nothing breaks. The model is scoring data that looks different from what it learned from, so
+its quality may have fallen and the policy thresholds may no longer fit.
+
+**Confirm.** Open `reports/drift/<run>.md`: the table shows each window, and the last section lists the most
+drifted features. Then separate real change from artefacts:
+- A **missing-value change** (a PSI high but a small KS, as for the `V` and `M` columns on IEEE-CIS) means a field
+  is now more often empty, often a feed or schema problem upstream. Check the source first.
+- A **time-linked feature** (day of week, elapsed-time counters) drifts by construction; a partial week at the end
+  of the data over-represents some weekdays (reported as "partial week", not exported).
+- Compare with the *Performance by scoring week* panel: drift without a fall in precision or recall, on matured
+  labels, may be harmless. Labels arrive late, so the performance evidence lags the drift by the chargeback delay.
+
+**Fix.** Do not retrain automatically. If the drift is a data problem, fix the source. If it is real change and
+matured performance has fallen, retrain on a recent matured window (part 4) and compare the challenger with the
+champion (part 5) before promoting.
+
+**Verify.** The next `drift-report` run shows a drifted share below 10%, or the cause is explained and recorded.
+
+## ScoreDistributionDrift
+
+**Meaning.** The PSI between the model's scores in the newest full window and its scores in the baseline window
+is 0.25 or more. The baseline is the first days of the evaluated period, not the training data, because a model
+scores data it was fitted on differently from new data.
+
+**Impact.** Warning. The share of payments above the REVIEW and DECLINE thresholds will move, so the review queue
+can overflow ([ReviewQueueOverCapacity](#reviewqueueovercapacity)) or fraud can go undetected.
+
+**Confirm.** *Drift by window* and *Fraud probability distribution* on the Model Serving dashboard; the
+decision-mix columns of the report (REVIEW share change). Check whether features drifted at the same time
+([FeatureDriftWidespread](#featuredriftwidespread)).
+
+**Fix.** Same order as above: rule out a data problem, then consider re-tuning the policy for the new score
+distribution, then retraining. Changing thresholds is a decision for the policy owner.
+
+**Verify.** Score PSI back below 0.25 in the next run, or a new baseline agreed after a retrain.
+
 ## ConsumerBlocked
 
 **Meaning.** A consumer has been retrying the same message for 2 minutes after a transient error

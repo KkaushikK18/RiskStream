@@ -32,3 +32,6 @@ scrape_configs:
   # Prometheus in a container reaches it only if the process listens on 0.0.0.0 (METRICS_HOST=0.0.0.0).
   - job_name: performance-monitor
     static_configs: [{targets: ["host.docker.internal:9104"], labels: {tier: batch}}]
+  # Phase 7 drift report (`drift-report --metrics-port 9105`), same on-demand host pattern as above.
+  - job_name: drift-monitor
+    static_configs: [{targets: ["host.docker.internal:9105"], labels: {tier: batch}}]

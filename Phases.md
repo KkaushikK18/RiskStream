@@ -133,7 +133,7 @@ flowchart LR
 | 5 | Containers and the local environment | **done** | 12 containers in 3 profiles; self-healing Redis rebuild in 199 s |
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
-| 7 | Learning from outcomes | **in progress** (2 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 7 | Learning from outcomes | **in progress** (3 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
@@ -782,7 +782,7 @@ Keep the model correct after it is deployed: measure real performance once label
 scores shift, retrain, and replace the live model only when a candidate is clearly better.
 
 ### Status
-**In progress: parts 1 and 2 of 5 (delayed labels, performance tracking) are done.** Parts 3 to 5 have not started. See [Progress](#progress) below.
+**In progress: parts 1 to 3 of 5 (delayed labels, performance tracking, drift monitoring) are done.** Parts 4 and 5 have not started. See [Progress](#progress) below.
 
 ### Progress
 
@@ -790,7 +790,7 @@ scores shift, retrain, and replace the live model only when a candidate is clear
 |---|---|
 | **1. Delayed labels** | **Done** |
 | **2. Real performance tracking** | **Done** |
-| 3. Drift monitoring | not started (design recommendation recorded below) |
+| **3. Drift monitoring** | **Done** (own PSI/KS engine; Evidently HTML report not built) |
 | 4. Retraining pipeline | not started |
 | 5. Champion/challenger | not started |
 
@@ -907,7 +907,45 @@ six-cell bias frame, cost equal to `policy_cost`, weekly bucketing, review share
 gauges), 4 for the sources and the parser, 3 for the live database input (SQLite, through the real API) and 2 for the
 dashboard and scrape config. The last full run, with the live services stopped, was **334 passed, 22 skipped** (356
 tests); the skips are the tests that need PostgreSQL, Redis, Kafka or Docker, including the promtool test. Ruff is
-clean. The dashboard check against a live Prometheus was not run (Docker is down).
+clean. A later run with the services up passed all 356 tests and the promtool rule tests. The dashboard check against
+a live Prometheus was not run.
+
+#### Part 3: drift monitoring (done)
+
+**What was built.** `src/riskstream/monitoring/drift.py` (PSI, KS, score drift, decision mix, fraud rate, Markdown
+report), `drift_sources.py` (reference sample, baseline window, weekly windows), `drift_metrics.py` (gauges), the
+command `drift-report`, a "Data and score drift" row on the Model Serving dashboard, a `drift-monitor` scrape job
+(`tier: batch`, port 9105), two alerts with runbooks and promtool tests, and [ADR 0016](docs/decisions/0016-drift-monitoring.md).
+
+**The rules were fixed before the first real run.** A feature is *drifted* at PSI >= 0.25. The alerts are
+`FeatureDriftWidespread` (>= 10% of features drifted) and `ScoreDistributionDrift` (score PSI >= 0.25), both silent when
+the last run is older than 8 days. Features are compared with a 50,000-row sample of the training split. The score is
+compared with a *baseline window* (the first 14 days after training), because a model scores its own training data
+differently from new data.
+
+**Measured on IEEE-CIS** (model `20261124083727-ieee_cis-lightgbm_no_behavior`, 407 features, validation and test,
+7-day windows, 96 s, 1.46 GB peak memory):
+
+| Check | Result |
+|---|---|
+| Control: two random halves of the training sample | **0 of 407** features flagged, largest PSI 0.0015 |
+| Real weekly windows (6 full weeks) | 4 to 19 features flagged (1.0% to 4.7%); no window reached the 10% alert level |
+| Score PSI | 0.001 to 0.026, all stable |
+| REVIEW share against the baseline | up 0.15 to 1.11 points |
+| Injected drift: +1 SD on 60 random continuous columns of a real window | drifted share 4.7% to **12.8%** (alert level crossed); 34 of 60 injected columns flagged |
+
+**What the numbers show.** The mechanism separates a clean sample (nothing flagged) from injected drift (flagged).
+The real windows show moderate change: the largest PSI values come from fields becoming empty more often (the `V` and
+`M` columns, KS below 0.04) and from `day_of_week` in a partial final week, not from shifted values. A +1 SD shift is
+missed on skewed columns because the standard deviation is mostly outlier spread; PSI is not a detector for every
+change.
+
+**Not built.** The Evidently HTML report. Our own Markdown and JSON report carries every number, and Evidently would
+not change any of them. It stays optional.
+
+**Tests.** 16 new unit tests, 2 new config tests and 4 new promtool cases (fires after 5 minutes, below the level
+does not fire, a stale run is silent, score drift). Full run with the live services up: **374 passed, 0 skipped**.
+Ruff is clean. The dashboard check against a live Prometheus was not run.
 
 ### Built on
 
@@ -1022,7 +1060,7 @@ python -m riskstream.cli send-labels --dataset paysim --as-of-step 640          
 # 3. look at real performance on matured payments (works today), and at drift (planned)
 python -m riskstream.cli monitor-performance --dataset ieee_cis --bundle models/candidates/<bundle> --policy models/policies/<bundle>/<policy>.json
 python -m riskstream.cli monitor-performance --dataset ieee_cis --maturity-hours 240      # shorter maturity: shows the late-label bias
-python -m riskstream.cli drift-report --dataset ieee_cis --reference train --current "days 151-181"
+python -m riskstream.cli drift-report --current val test --window-days 7
 
 # 4. a drift alert fires, or the schedule triggers: retrain and compare (planned)
 python -m riskstream.cli run-flow retrain --dataset ieee_cis

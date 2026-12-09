@@ -152,6 +152,33 @@ groups:
           summary: "{{ $value | humanizePercentage }} of payments went to manual review in 24 h, above the policy's queue limit"
           description: "The review queue is larger than the team can handle (riskstream_review_queue_limit_ratio). Scores have likely shifted since the thresholds were chosen: a fraud attack, drifting data, or degraded features."
           runbook_url: docs/incident_runbooks.md#reviewqueueovercapacity
+
+  - name: riskstream-drift
+    # These gauges come from the on-demand `drift-report --metrics-port 9105` batch job. The freshness guard
+    # (a run within 8 days) keeps a forgotten, stale value from alerting forever. Thresholds were fixed before the
+    # first real run (ADR 0016): 10% of features with PSI >= 0.25, or score PSI >= 0.25.
+    rules:
+      - alert: FeatureDriftWidespread
+        expr: >
+          riskstream_drift_latest_features_drifted_share >= 0.10
+          and (time() - riskstream_drift_last_run_timestamp_seconds) < 8 * 86400
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of model features drifted from the training data in the latest window"
+          description: "At least 10% of features have PSI >= 0.25 against the reference. Open the drift report in reports/drift/ to see which."
+          runbook_url: docs/incident_runbooks.md#featuredriftwidespread
+      - alert: ScoreDistributionDrift
+        expr: >
+          riskstream_drift_latest_score_psi >= 0.25
+          and (time() - riskstream_drift_last_run_timestamp_seconds) < 8 * 86400
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Model score distribution shifted (PSI {{ $value | printf \"%.2f\" }}) against the baseline window"
+          description: "The scores the model produces no longer look like the baseline, so the policy thresholds and the review queue size may no longer fit."
+          runbook_url: docs/incident_runbooks.md#scoredistributiondrift
+
   - name: riskstream-streaming
     rules:
       - alert: ConsumerBlocked
