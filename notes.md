@@ -687,3 +687,35 @@ rules engine (for example for blocklists) in front of the model.
   Model Serving dashboard JSON, `infrastructure/prometheus/{alerts.yml,prometheus.yml,tests/alerts_test.yml}`,
   `tests/unit/{test_drift.py,test_observability_config.py}`, `docs/{incident_runbooks.md,monitoring.md}`,
   `docs/decisions/0016-drift-monitoring.md`, `Phases.md`, `README.md`, `notes.md`. Nothing committed.
+
+## 16. Phase 7 part 4: retraining pipeline
+
+- **Phase:** 7, part 4 of 5.
+- **Before:** the monitors could say a model was going stale, but replacing it meant re-running `train` by hand on
+  the original splits, which reads the test split and cannot tell matured from unmatured payments.
+- **Change:** `src/riskstream/training/retrain.py` (plan a matured window, check it, fit, tune the policy, register,
+  report), `src/riskstream/flows/retrain.py` (the Prefect flow, ephemeral, no server), `configs/retrain.yaml`, the
+  command `run-flow retrain`, optional validation and test frames in `run_policy_tuning`, ADR 0017.
+- **Rules (fixed before the first real run):** only matured days are read (day d at time T when d + 1 + 30 <= T); the
+  newest 30 matured days validate (calibration, thresholds, selection) and the earlier days fit (all fraud, the same 25%
+  negative sample); fail if fit has under 1,000 or validation under 300 fraud cases, or if any later row was read; the
+  original test split is not read; the bundle goes to `models/challengers/`, not `models/candidates/`; the policy is
+  written unapproved with `"test": null`; MLflow version registered with the alias `challenger` only.
+- **Result (IEEE-CIS, simulated day 182, `lightgbm_no_behavior`, 10 trials, about 17 min with Docker stopped):** fit
+  days 0-121 (116,279 sampled rows, 14,785 fraud), validation days 122-151 (85,043 rows, 2,884 fraud), sigmoid
+  calibration, validation PR-AUC 0.6197, ROC-AUC 0.9285, Brier 0.01903. Thresholds REVIEW 0.1590, DECLINE 0.5136.
+  Registered as `riskstream-ieee_cis` version 1 with alias `challenger`; no `champion` alias exists.
+- **Finding:** the champion's validation PR-AUC was 0.6238 on days 121-150, but both numbers come from their own tuning
+  windows, so they do not rank the models. With 182 days of data and a 30-day maturity delay, a retrain at the end of
+  the data fits days 0-121 and validates on 122-151, almost the champion's own data. The flow works; the result is a
+  near-twin. A materially different model needs more history than this dataset has.
+- **Limits:** labels are the dataset's truth for matured payments (a production retrain sees only observed labels;
+  the feedback loop is not handled). Features and encoders are reused, not refitted. One real run only. The flow
+  needs a reachable MLflow store (`--mlflow-uri` with the local sqlite file when the container is stopped). Windows
+  prints a harmless connection-reset error when the temporary Prefect server stops.
+- **Tests:** 12 new (window arithmetic 5, data selection 5, full flow on a tiny dataset 1, real Prefect flow stops at its
+  first failed step 1). Full run with live services: 386 passed. Ruff clean.
+- **Files changed:** `src/riskstream/training/{retrain.py,policy.py}`, `src/riskstream/flows/`, `src/riskstream/cli.py`,
+  `configs/retrain.yaml`, `tests/model/test_retrain.py`, `docs/decisions/0017-retraining-flow.md`, `Phases.md`,
+  `README.md`, `notes.md`. Nothing committed. Docker was stopped for the run and restarted (postgres, redis, redpanda,
+  api); relay, consumers, MLflow, Prometheus and Grafana are stopped.

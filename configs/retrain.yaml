@@ -1,0 +1,20 @@
+# Retraining (Phase 7 part 4). Rules written before the first real run (ADR 0017).
+#
+# A retrain at simulated time `as_of_day` may only learn from MATURED payments: those old enough that every label
+# they will ever get has arrived (the dataset's longest chargeback delay, from configs/labels.yaml). The newest
+# `val_days` of matured days are the challenger's validation window (calibration, thresholds, selection); the
+# days before them are the fitting window. Nothing after the matured cutoff is read. The original test split is not
+# read at all: the challenger is compared with the champion later, on a window neither has been tuned on (part 5).
+ieee_cis:
+  # null = retrain the same model the champion bundle used (its metadata `model_name`).
+  model: null
+  val_days: 30
+  # null = every matured day before the validation window; a number keeps only the most recent days.
+  train_days: null
+  # A run with fewer fraud cases than this fails instead of producing a model nobody can judge.
+  min_fit_fraud: 1000
+  min_val_fraud: 300
+  # null = the n_trials of the model in configs/model_ieee_cis.yaml.
+  n_trials: null
+  registry_model_name: riskstream-ieee_cis
+  challenger_alias: challenger

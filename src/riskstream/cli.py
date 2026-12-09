@@ -371,6 +371,26 @@ def cmd_drift_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run_flow(args: argparse.Namespace) -> int:
+    """Run a Prefect flow on the host, in ephemeral mode (no Prefect server). Phase 7 part 4."""
+    import os
+
+    if args.mlflow_uri:
+        os.environ["MLFLOW_TRACKING_URI"] = args.mlflow_uri
+        from riskstream.config import get_settings
+        get_settings.cache_clear()
+    if args.flow == "retrain":
+        from riskstream.flows.retrain import retrain_flow
+
+        result = retrain_flow(dataset=args.dataset, as_of_day=args.as_of_day, champion=args.champion,
+                              n_trials=args.n_trials)
+        print(json.dumps({"report": result["report"], "challenger": result["fit"]["version"],
+                          "window": result["window"], "counts": result["fit"]["counts"],
+                          "val": result["fit"]["val"], "policy": result["policy"]["policy"],
+                          "registry": result["registry"]}, indent=2, default=str))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="riskstream")
     sub = p.add_subparsers(dest="command", required=True)
@@ -476,6 +496,16 @@ def build_parser() -> argparse.ArgumentParser:
     dr.add_argument("--reference-rows", type=int, default=50000, help="Training rows sampled as the feature reference")
     dr.add_argument("--metrics-port", type=int, help="Serve the results as Prometheus gauges on this port")
     dr.set_defaults(func=cmd_drift_report)
+    rf = sub.add_parser("run-flow", help="Run a Prefect flow on the host, no server needed (Phase 7)")
+    rf.add_argument("flow", choices=["retrain"])
+    rf.add_argument("--dataset", default="ieee_cis", choices=["ieee_cis"])
+    rf.add_argument("--as-of-day", type=int,
+                    help="Simulated 'now' in dataset days (default: the day after the last day of data)")
+    rf.add_argument("--champion", help="Champion bundle directory (default: newest candidate)")
+    rf.add_argument("--n-trials", type=int, help="Override the tuning trials of the model")
+    rf.add_argument("--mlflow-uri", help="MLflow tracking URI (the host flow needs a reachable one, e.g. the local "
+                                         "sqlite file when the MLflow container is stopped)")
+    rf.set_defaults(func=cmd_run_flow)
 
     from riskstream.streaming.cli_commands import register as register_streaming
 

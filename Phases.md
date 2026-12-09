@@ -133,7 +133,7 @@ flowchart LR
 | 5 | Containers and the local environment | **done** | 12 containers in 3 profiles; self-healing Redis rebuild in 199 s |
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
-| 7 | Learning from outcomes | **in progress** (3 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 7 | Learning from outcomes | **in progress** (4 of 5 parts done) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
@@ -782,7 +782,7 @@ Keep the model correct after it is deployed: measure real performance once label
 scores shift, retrain, and replace the live model only when a candidate is clearly better.
 
 ### Status
-**In progress: parts 1 to 3 of 5 (delayed labels, performance tracking, drift monitoring) are done.** Parts 4 and 5 have not started. See [Progress](#progress) below.
+**In progress: parts 1 to 4 of 5 (delayed labels, performance tracking, drift monitoring, retraining) are done.** Part 5 has not started. See [Progress](#progress) below.
 
 ### Progress
 
@@ -791,7 +791,7 @@ scores shift, retrain, and replace the live model only when a candidate is clear
 | **1. Delayed labels** | **Done** |
 | **2. Real performance tracking** | **Done** |
 | **3. Drift monitoring** | **Done** (own PSI/KS engine; Evidently HTML report not built) |
-| 4. Retraining pipeline | not started |
+| **4. Retraining pipeline** | **Done** (Prefect flow, host only, no server) |
 | 5. Champion/challenger | not started |
 
 #### Part 1: delayed labels (done)
@@ -947,6 +947,54 @@ not change any of them. It stays optional.
 does not fire, a stale run is silent, score drift). Full run with the live services up: **374 passed, 0 skipped**.
 Ruff is clean. The dashboard check against a live Prometheus was not run.
 
+#### Part 4: retraining pipeline (done)
+
+**What was built.** `src/riskstream/training/retrain.py` (the steps as plain functions), `src/riskstream/flows/retrain.py`
+(the Prefect flow), `configs/retrain.yaml`, the command `run-flow retrain`, and
+[ADR 0017](docs/decisions/0017-retraining-flow.md). `run_policy_tuning` gained optional validation and test frames so a
+challenger is tuned on its own window and never reads the original test split (its policy file has `"test": null`).
+
+**The flow.** Six Prefect tasks, run on the host in ephemeral mode (no server): plan the window, check inputs, fit the
+challenger, tune its policy, register it in MLflow, write the report. A failed step stops the flow; nothing after it runs.
+The fit is not retried (it is deterministic); the policy step is retried once and the registration twice.
+
+**The rules (fixed before the first run).** Only matured payments are read: day `d` is matured at simulated time `T`
+when `d + 1 + 30 <= T` (30 days is the longest chargeback delay). The newest 30 matured days are the validation window
+(calibration, thresholds, selection); the days before are the fitting window, with all fraud and the same deterministic
+25% negative sample as the original training. The run fails if either window has too little fraud (1,000 to fit, 300 to
+validate) or if any row after the cutoff was read. The challenger is saved under `models/challengers/`, never
+`models/candidates/`, so "the newest candidate" can never mean a challenger.
+
+**Measured: one real run on IEEE-CIS** (simulated time day 182, model `lightgbm_no_behavior` like the champion, 10
+trials, about 17 minutes on this laptop with the Docker stack stopped):
+
+| Item | Value |
+|---|---|
+| Fitting window | days 0-121: 116,279 rows (sampled), 14,785 fraud |
+| Validation window | days 122-151: 85,043 rows, 2,884 fraud |
+| Calibration chosen | sigmoid |
+| Challenger validation PR-AUC / ROC-AUC / Brier | 0.6197 / 0.9285 / 0.01903 |
+| Thresholds (policy `ieee-1.1.0`, unapproved) | REVIEW 0.1590, DECLINE 0.5136; validation review 2.21%, decline 1.79% |
+| MLflow | model `riskstream-ieee_cis` version 1, alias `challenger`; no `champion` alias yet |
+
+**What the number means, and does not.** The champion's validation PR-AUC was 0.6238 on days 121-150. The two numbers
+come from different windows that both selected and tuned on their own data, so they do not show which model is better.
+The honest comparison is part 5, on a window neither has been tuned on. This dataset is 182 days long and the
+maturity delay is 30 days, so a retrain at the end uses days 0-121 for fitting and 122-151 for validation: almost the
+same data as the champion. The flow works end to end, and the result is a near-twin of the champion.
+
+**Limits.** Labels are the dataset's truth for matured payments; a production retrain would see only the labels the
+system observed (declined payments never labelled), which is a known feedback loop and is left open on purpose.
+Features and encoders are reused, not refitted. The flow needs the MLflow tracking store reachable: with the container
+stopped, pass `--mlflow-uri sqlite:///mlflow.db`. The temporary Prefect server prints a harmless error at exit when
+output is redirected.
+
+**Tests.** 12 new: window arithmetic (matured boundary exact, clamp, train-days cap, clock too early), data selection
+(only matured days across split files, all fraud kept, negatives deterministic, unmatured fraud never used, window checks),
+the whole flow on a tiny dataset (bundle under `challengers`, `candidates` untouched, policy without a test block, new
+MLflow version each run and the alias moves), and the real Prefect flow stopping at its first failed step. Full run with
+the live services up: **386 passed, 0 skipped**. Ruff is clean.
+
 ### Built on
 
 | From | What Phase 7 uses |
@@ -1063,7 +1111,7 @@ python -m riskstream.cli monitor-performance --dataset ieee_cis --maturity-hours
 python -m riskstream.cli drift-report --current val test --window-days 7
 
 # 4. a drift alert fires, or the schedule triggers: retrain and compare (planned)
-python -m riskstream.cli run-flow retrain --dataset ieee_cis
+python -m riskstream.cli run-flow retrain --dataset ieee_cis --as-of-day 182 --mlflow-uri sqlite:///mlflow.db   # works today
 python -m riskstream.cli compare-models --champion <live> --challenger <new> --window matured-latest
 
 # 5. promote only if the rule passes, with a human approval (planned)

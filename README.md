@@ -190,6 +190,9 @@ Details and measured results: [docs/monitoring.md](docs/monitoring.md).
 payments whose labels have matured, observed beside the dataset's truth (simulated labels; Phase 7 part 2).
 `python -m riskstream.cli drift-report --current val test` reports feature and score drift per week against the
 training data, with a control run (Phase 7 part 3).
+`python -m riskstream.cli run-flow retrain --dataset ieee_cis --as-of-day 182 --mlflow-uri sqlite:///mlflow.db` runs
+the Prefect retrain flow on the host (no server): it fits a challenger on matured days only, tunes its policy, and
+registers it in MLflow under the alias `challenger`. It never changes the serving model (Phase 7 part 4).
 
 ## Datasets
 
