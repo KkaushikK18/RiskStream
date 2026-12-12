@@ -54,7 +54,8 @@ def publish(payments: Iterable[IEEEReplayRequest], producer: Any, rate: float | 
             if pacer is None:
                 pacer = Pacer(rate)
             pacer.wait()
-            event = IEEEIngested(event_id=uuid.uuid4().hex, schema_version=SCHEMA_VERSION, payment=payment)
+            event = IEEEIngested(event_id=uuid.uuid4().hex, schema_version=SCHEMA_VERSION, payment=payment,
+                                 generated_at_ms=time.time_ns() // 1_000_000)
             key = event_key(payment.scenario_id, payment.transaction_id).encode()
             payload = dumps(event.model_dump())
             while failure is None:

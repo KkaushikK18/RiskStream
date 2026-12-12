@@ -17,6 +17,7 @@ offset, close the consumer (final commit, leave the group).
 
 from __future__ import annotations
 
+import json
 import signal
 import threading
 import time
@@ -122,13 +123,20 @@ class ScoringProcessor:
         self.client, self.headers = client, {"X-API-Key": api_key}
 
     def handle(self, msg: Any) -> str:
+        received = datetime.now(UTC)
         try:
             ev = parse(self.schema, msg.value())
         except InvalidEvent as exc:
             raise PermanentError(str(exc)) from exc
+        headers = self.headers | {"X-Correlation-ID": ev.event_id[:64]}
+        if isinstance(ev, IEEEIngested):
+            headers["X-IEEE-Delivery"] = json.dumps({
+                "event_id": ev.event_id, "generated_at_ms": ev.generated_at_ms,
+                "received_at": received.isoformat(), "topic": msg.topic(),
+                "partition": msg.partition(), "offset": msg.offset(),
+            })
         try:
-            r = self.client.post(self.endpoint, json=ev.score_request(),
-                                 headers=self.headers | {"X-Correlation-ID": ev.event_id[:64]})
+            r = self.client.post(self.endpoint, json=ev.score_request(), headers=headers)
         except httpx.HTTPError as exc:
             raise TransientError(f"API unreachable: {type(exc).__name__}") from exc
         if r.status_code in (200, 201):

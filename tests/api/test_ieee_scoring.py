@@ -24,7 +24,7 @@ def replay(tmp_path_factory):
     pipeline = IEEEOnlineFeatures(registry, json.loads((directory / "encoders.json").read_bytes()))
     policy = DecisionPolicy("test", "candidate", 0.2, 0.5, "unapproved", "test")
     model = SimpleNamespace(model_version="candidate", feature_version=registry.version, policy=policy,
-                            score_one=lambda features: (0.2, policy.decide(0.2)))
+                            predict_one=lambda features: 0.2)
     fields = rows.select(pipeline.input_names).row(0, named=True)
     return ModelRuntime(registry, model, pipeline), dict(scenario_id="demo", transaction_id="ieee_1", fields=fields)
 
@@ -75,6 +75,38 @@ def test_ieee_history_and_retry(client, replay):
     assert page["items"][0]["transaction_id"] == "second"
     last = client.get(path + "&cursor=" + page["next_cursor"], headers=auth()).json()
     assert last == {"items": [first.json()], "next_cursor": None}
+
+
+def test_ieee_timeline(client, replay):
+    from riskstream.storage.models import AuditEventRow, OutboxEventRow
+
+    runtime, payload = replay
+    client.app.state.runtimes["ieee_cis"] = runtime
+    invalid = auth() | {"X-IEEE-Delivery": "{}"}
+    assert client.post(SCORE, json=payload, headers=invalid).status_code == 422
+    first = client.post(SCORE, json=payload, headers=auth())
+    url = first.headers["Location"].replace("?", "/timeline?")
+    assert client.get(url, headers=auth("scorer")).status_code == 403
+    assert client.get(url.replace("demo", "other"), headers=auth()).status_code == 404
+    original = client.get(url, headers=auth("reader")).json()
+    assert original["origin"] == "http" and original["prediction"] == first.json()
+    assert [s["stage_id"] for s in original["stages"]] == [
+        "request_validated", "features_prepared", "prediction_generated", "policy_applied",
+        "committed", "outbox_published"]
+    assert original["stages"][-1]["status"] == "pending"
+    assert all(s["duration_ms"] >= 0 for s in original["stages"][1:4])
+    assert client.post(SCORE, json=payload, headers=auth()).status_code == 200
+    retried = client.get(url, headers=auth()).json()
+    assert retried["stages"] == original["stages"]
+    assert [s["stage_id"] for s in retried["retries"][0]] == ["request_validated", "original_returned"]
+    with client.app.state.sessions.begin() as session:
+        session.query(AuditEventRow).filter_by(subject=original["trace_id"]).delete()
+        event = session.query(OutboxEventRow).filter_by(event_key=original["trace_id"]).one()
+        event.attempts, event.last_error = 1, "private error"
+    legacy = client.get(url, headers=auth()).json()
+    assert legacy["origin"] == "legacy" and len(legacy["stages"]) == 2
+    assert legacy["stages"][-1]["status"] == "retry_pending"
+    assert "private error" not in str(legacy)
 
 
 def test_ieee_outbox_failure_rolls_back(client, replay, monkeypatch):

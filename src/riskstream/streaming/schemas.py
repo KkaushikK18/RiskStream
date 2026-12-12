@@ -47,6 +47,7 @@ class IngestedTransaction(EventBase):
 class IEEEIngested(EventBase):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    generated_at_ms: int | None = Field(None, ge=0, le=4102444800000)
     payment: IEEEReplayRequest
 
     def score_request(self) -> dict:
@@ -54,6 +55,7 @@ class IEEEIngested(EventBase):
 
 
 class IEEEScored(EventBase):
+    trace_id: str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
     dataset: Literal["ieee_cis"]
     scenario_id: str = Field(pattern=IDENTIFIER)
     source_transaction_id: str = Field(pattern=IDENTIFIER)

@@ -16,10 +16,10 @@ from riskstream.api.schemas.scoring import (
     ScoreResponse,
 )
 from riskstream.api.security import Principal
+from riskstream.api.timeline import Trace
 from riskstream.inference.model_loader import ModelLoadError
 from riskstream.inference.predictor import ScoringService, ServiceError
 from riskstream.inference.runtimes import ModelRuntime
-from riskstream.storage.database import session_scope
 from riskstream.storage.models import IEEEReplayRow
 from riskstream.storage.repositories import ieee_replay
 
@@ -52,6 +52,7 @@ def _stored_ieee(row: IEEEReplayRow, digest: str) -> IEEEReplayResponse:
 def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
                principal: Principal = Depends(require_role("scorer"))) -> IEEEReplayResponse:
     """Persist one IEEE decision. Identical retries return the original scoring snapshot."""
+    trace = Trace(request, req, principal.name)
     sessions = request.app.state.sessions
     if sessions is None:
         raise AppError(503, "service_unavailable", "Database is not configured")
@@ -60,13 +61,15 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
     except ValueError as exc:
         raise AppError(422, "validation_error", "Invalid numeric input") from exc
     response.headers["Location"] = f"/v1/ieee-cis/transactions/{req.transaction_id}?scenario_id={req.scenario_id}"
-    with session_scope(sessions) as session:
+    with sessions.begin() as session:
         previous = ieee_replay.lookup(session, req.scenario_id, req.transaction_id)
         if previous is not None:
             response.status_code = 200
-            return _stored_ieee(previous, digest)
+            stored = _stored_ieee(previous, digest)
+            trace.save(session, retry=True)
+            return stored
 
-    result, features = _predict_ieee(req, ieee_runtime(request))
+    result, features = _predict_ieee(req, ieee_runtime(request), trace)
     with sessions.begin() as session:
         inserted = ieee_replay.store(session, fields=req.fields, features=features,
                                      result=result.model_dump(mode="json"), digest=digest, actor=principal.name)
@@ -75,23 +78,31 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
             if previous is None:
                 raise AppError(503, "service_unavailable", "Concurrent result unavailable")
             response.status_code = 200
-            return _stored_ieee(previous, digest)
+            stored = _stored_ieee(previous, digest)
+            trace.save(session, retry=True)
+            return stored
+        trace.save(session)
     return result
 
 
-def _predict_ieee(req: IEEEReplayRequest, runtime: ModelRuntime) -> tuple[IEEEReplayResponse, dict]:
+def _predict_ieee(req: IEEEReplayRequest, runtime: ModelRuntime, trace: Trace) -> tuple[IEEEReplayResponse, dict]:
     start = perf_counter()
     try:
         features = runtime.ieee_features.transform(req.fields)
     except ValueError as exc:
         raise AppError(422, "validation_error", str(exc)) from exc
     prepared = perf_counter()
+    trace.mark("features_prepared", prepared - start, count=len(features))
     model = runtime.model
     try:
-        probability, decision = model.score_one(features)
+        probability = model.predict_one(features)
+        predicted = perf_counter()
+        trace.mark("prediction_generated", predicted - prepared, model_version=model.model_version)
+        decision = model.policy.decide(probability)
     except ModelLoadError as exc:
         raise AppError(503, "model_unavailable", "IEEE-CIS prediction failed") from exc
     end = perf_counter()
+    trace.mark("policy_applied", end - predicted, decision=decision.decision)
     return IEEEReplayResponse(
         scenario_id=req.scenario_id, transaction_id=req.transaction_id,
         fraud_probability=probability, decision=decision.decision, risk_level=decision.risk_level,

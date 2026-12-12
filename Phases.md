@@ -1239,7 +1239,12 @@ payments traversed isolated Redpanda topics, a scoring worker, a loopback Uvicor
 PostgreSQL and the outbox relay. All 208,384 stored feature values matched. All 512 consumed
 results matched offline probabilities within 1e-12 and decisions exactly. One additional
 duplicate reused the stored result and one malformed event reached the DLQ. The targeted
-streaming and API regression run passed 84 tests. Next is 7.5.7, lifecycle tracing.
+streaming and API regression run passed 84 tests.
+
+**7.5.7 complete.** The [reader timeline](docs/api.md#ieee-cis-timeline) links the replay
+delivery, scoring stages, durable decision, retries and scored event by scenario and payment.
+The live pipeline test checks the first payment's two deliveries against one published outcome.
+Next is 7.5.8, the simulation clock and delayed outcomes.
 
 ## Phase 8: Safe model rollout
 

@@ -249,3 +249,26 @@ Unexpected errors return `internal_error` with no internal detail. Quote the
 | `riskstream_model_loaded`, `riskstream_model_info` | gauge | versions |
 
 Design decisions: [ADR 0007](decisions/0007-inference-service-design.md).
+
+## IEEE-CIS timeline
+
+With a reader key, insert /timeline before the query string in the score response's
+Location URL. For example, use
+`GET /v1/ieee-cis/transactions/ieee_1/timeline?scenario_id=demo`.
+
+- Use the opaque `trace_id` to match the scored event. Render `stages` in array order
+  using `stage_id` within each attempt. Keep `retries` separate. An identical retry
+  returns the original prediction. A concurrent losing request can also have timed computation.
+- `event_time_s` is the historical dataset clock. Stage times are UTC. Durations in
+  milliseconds measure local computation. Null means unavailable. A committed row proves
+  persistence without providing the exact commit time.
+- The worker sends optional X-IEEE-Delivery JSON with event_id, topic, partition, offset,
+  received_at and optional generated_at_ms. These are scorer-reported observations.
+  An offset indicates ingestion, not the time the producer received confirmation.
+  Direct HTTP requests omit these stages. Older rows without a trace use origin `legacy`.
+- Poll after scoring. Before commit, a missing payment returns 404. The final stage goes
+  from `pending` or `retry_pending` to `completed` when the relay records acknowledgement.
+  Missing outbox evidence gives `unknown`. Attempts count relay sends, not API retries.
+  Failed requests and dead letters are outside this committed-payment view.
+- REVIEW is a model policy decision. There is no investigation or fraud label implied.
+  The endpoint returns a snapshot, so a UI can replay past steps and refresh relay state.

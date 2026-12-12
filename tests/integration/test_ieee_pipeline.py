@@ -45,7 +45,7 @@ def live_api(postgres_engine, monkeypatch, broker_env):  # noqa: F811
     key = secrets.token_hex(24)
     settings = Settings(database_url=URL, redis_url=None, ieee_features_path=str(features_dir()),
                         ieee_model_bundle_path=f"models/candidates/{VERSION}", ieee_policy_path=str(POLICY),
-                        api_keys=[dict(name="probe", roles=["scorer"], sha256=hash_key(key))])
+                        api_keys=[dict(name="probe", roles=["scorer", "reader"], sha256=hash_key(key))])
     app = create_app(settings, engine=postgres_engine)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -104,6 +104,12 @@ def test_ieee_round_trip(live_api, broker_env, postgres_engine):  # noqa: F811
     matrix = reference.select(model.feature_names).to_numpy().astype(np.float32)
     probabilities = model.bundle.predict_proba(matrix)
     ids = reference["transaction_id"].to_list()
+    trace = client.get(f"/v1/ieee-cis/transactions/{ids[0]}/timeline", params={"scenario_id": tag},
+                       headers={"X-API-Key": key}).raise_for_status().json()
+    assert trace["origin"] == "worker_reported" and len(trace["retries"]) == 1
+    assert [stage["stage_id"] for stage in trace["stages"][:3]] == ["generated", "ingested", "received"]
+    assert trace["stages"][4]["details"]["count"] == len(model.feature_names)
+    assert trace["stages"][-1]["status"] == "completed" and trace["stages"][-1]["at"]
     with Session(postgres_engine) as session:
         records = {r.transaction_id: r for r in session.scalars(select(IEEEReplayRow))}
         outbox = {r.event_id: r.published_at for r in session.scalars(select(OutboxEventRow))}
@@ -127,6 +133,7 @@ def test_ieee_round_trip(live_api, broker_env, postgres_engine):  # noqa: F811
             results[event.source_transaction_id] = event
     finally:
         sink.close()
+    assert results[ids[0]].trace_id == trace["trace_id"]
     assert set(results) == set(ids)
     np.testing.assert_allclose([results[i].fraud_probability for i in ids], probabilities, rtol=0, atol=1e-12)
     assert [results[i].decision for i in ids] == [model.policy.decide(p).decision for p in probabilities]

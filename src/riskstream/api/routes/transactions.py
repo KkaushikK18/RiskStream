@@ -20,6 +20,7 @@ from riskstream.api.schemas.scoring import (
     TransactionView,
 )
 from riskstream.api.security import Principal
+from riskstream.api.timeline import Timeline, timeline
 from riskstream.storage.database import session_scope, utc
 from riskstream.storage.models import LabelRow, PredictionRow, TransactionRow
 from riskstream.storage.repositories import ieee_replay
@@ -118,6 +119,18 @@ def ieee_detail(request: Request, transaction_id: str = Path(pattern=IDENTIFIER)
             raise AppError(404, "transaction_not_found", "No IEEE transaction in this scenario")
         return IEEEReplayDetail(prediction=row.result, amount=row.fields["amount"],
                                 event_time_s=row.event_time_s, features=row.features)
+
+
+@router.get("/ieee-cis/transactions/{transaction_id}/timeline", responses=ERRORS)
+def ieee_timeline(request: Request, transaction_id: str = Path(pattern=IDENTIFIER),
+                  scenario_id: str = Query(pattern=IDENTIFIER),
+                  _: Principal = Depends(require_role("reader"))) -> Timeline:
+    """Original decision, processing evidence, relay status and accepted retries."""
+    with session_scope(_sessions(request)) as session:
+        row = ieee_replay.lookup(session, scenario_id, transaction_id)
+        if row is None:
+            raise AppError(404, "transaction_not_found", "No transaction in this scenario")
+        return timeline(session, row)
 
 
 @router.get("/ieee-cis/transactions", responses=ERRORS)
