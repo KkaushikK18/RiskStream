@@ -272,3 +272,38 @@ Location URL. For example, use
   Failed requests and dead letters are outside this committed-payment view.
 - REVIEW is a model policy decision. There is no investigation or fraud label implied.
   The endpoint returns a snapshot, so a UI can replay past steps and refresh relay state.
+
+## IEEE-CIS scenario clock
+
+Apply migration 0005 with `python -m riskstream.cli db-upgrade`. The API needs the
+IEEE feature contract and local canonical val/test splits in data/processed/ieee_cis/splits.
+Compose mounts the split directory read-only for the API. Keep labeler keys server-side.
+
+After scoring a replay, use the same scenario, split, offset and payment count.
+For example, after the first 512 validation payments in scenario demo, send
+`POST /v1/ieee-cis/scenarios/demo/clock` with a labeler key and JSON body
+
+```json
+{"split":"val","offset":0,"count":512,"elapsed_s":0}
+```
+
+1. The API checks each ID and exact scoring input fingerprint against the historical
+   split. A missing or modified payment returns 409 without changing the clock.
+   A range beyond the split returns 422. Use 1 to 10,000 payments per scenario.
+2. Time starts at the last payment in that range using epoch + (event_time_s - 86400)
+   seconds. To pause, send nothing. Read the persisted snapshot using a reader key
+   with GET at the same URL. Before initialization GET returns 404.
+3. Repeat POST with elapsed_s set to 86400 for one day or 7776000 for 90 days.
+   This is an absolute offset from the latest payment in the range, limited to 365 days.
+   An identical request is safe to retry. To extend a replay increase cumulative count,
+   keeping split and starting offset fixed. Time and count cannot decrease (409).
+   Use a new scenario to restart. Only the specified range participates.
+4. Refresh the transaction timeline. simulation_time is the scenario clock. An
+   outcome_received stage appears only when label_time is at or before that clock.
+   Its at value is wall-clock receipt time. The source is a simulated analyst review
+   or chargeback, not a human action. The observed count includes both positive and
+   negative labels. Declines and approved legitimate payments remain unobserved.
+   No future label schedule is returned. The ordinary PaySim label API is unchanged.
+
+Clock changes, observed outcomes and audit records commit together. This is a manually
+advanced historical simulation. Scoring and broker delivery do not advance time.

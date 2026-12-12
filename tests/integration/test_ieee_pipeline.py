@@ -45,7 +45,7 @@ def live_api(postgres_engine, monkeypatch, broker_env):  # noqa: F811
     key = secrets.token_hex(24)
     settings = Settings(database_url=URL, redis_url=None, ieee_features_path=str(features_dir()),
                         ieee_model_bundle_path=f"models/candidates/{VERSION}", ieee_policy_path=str(POLICY),
-                        api_keys=[dict(name="probe", roles=["scorer", "reader"], sha256=hash_key(key))])
+                        api_keys=[dict(name="probe", roles=["scorer", "reader", "labeler"], sha256=hash_key(key))])
     app = create_app(settings, engine=postgres_engine)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -137,3 +137,16 @@ def test_ieee_round_trip(live_api, broker_env, postgres_engine):  # noqa: F811
     assert set(results) == set(ids)
     np.testing.assert_allclose([results[i].fraud_probability for i in ids], probabilities, rtol=0, atol=1e-12)
     assert [results[i].decision for i in ids] == [model.policy.decide(p).decision for p in probabilities]
+
+    clock = f"/v1/ieee-cis/scenarios/{tag}/clock"
+    headers = {"X-API-Key": key}
+    batch = {"split": "val", "count": count}
+    assert client.post(clock, json=batch | {"count": count + 1}, headers=headers).status_code == 409
+    assert client.get(clock, headers=headers).status_code == 404
+    start = client.post(clock, json=batch, headers=headers).raise_for_status().json()
+    mature = batch | {"elapsed_s": 90 * 86400}
+    end = client.post(clock, json=mature, headers=headers).raise_for_status().json()
+    assert end["observed"] > start["observed"]
+    assert client.post(clock, json=mature, headers=headers).json() == end
+    assert client.post(clock, json=batch, headers=headers).status_code == 409
+    assert client.get(clock, headers=headers).json() == end

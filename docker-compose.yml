@@ -117,6 +117,9 @@ services:
   api:
     <<: *app
     profiles: [app]
+    volumes:
+      - ./models:/app/models:ro
+      - ./data/processed/ieee_cis/splits:/app/data/processed/ieee_cis/splits:ro
     environment:
       <<: *app-env
       INSTANCE_ID: api-1

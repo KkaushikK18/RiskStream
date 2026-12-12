@@ -11,7 +11,13 @@ from sqlalchemy.orm import Session
 from riskstream.api.errors import AppError
 from riskstream.api.schemas.scoring import IEEEReplayRequest, IEEEReplayResponse
 from riskstream.storage.database import utc, utcnow
-from riskstream.storage.models import AuditEventRow, IEEEReplayRow, OutboxEventRow
+from riskstream.storage.models import (
+    AuditEventRow,
+    IEEEClockRow,
+    IEEEOutcomeRow,
+    IEEEReplayRow,
+    OutboxEventRow,
+)
 from riskstream.storage.repositories import ieee_replay
 from riskstream.storage.repositories.events import add_audit_event
 
@@ -48,6 +54,7 @@ class Timeline(BaseModel):
     origin: Literal["worker_reported", "http", "legacy"]
     stages: list[Stage]
     retries: list[list[Stage]]
+    simulation_time: AwareDatetime | None = None
 
 
 class Trace:
@@ -105,6 +112,14 @@ def timeline(session: Session, row: IEEEReplayRow) -> Timeline:
         publication.at = utc(event.published_at)
         publication.status = "completed" if publication.at else ("retry_pending" if event.attempts else "pending")
     stages.append(publication)
-    return Timeline(trace_id=key, scenario_id=row.scenario_id, transaction_id=row.transaction_id,
+    clock = session.get(IEEEClockRow, row.scenario_id)
+    now = utc(clock.as_of) if clock else None
+    if now:
+        label = session.get(IEEEOutcomeRow, row.id)
+        if label and utc(label.label_time) <= now:
+            stages.append(Stage(stage_id="outcome_received", service="label-simulator", at=utc(label.available_at),
+                                details={"is_fraud": label.is_fraud, "source": label.source,
+                                         "label_time": utc(label.label_time).isoformat(), "simulated": True}))
+    return Timeline(simulation_time=now, trace_id=key, scenario_id=row.scenario_id, transaction_id=row.transaction_id,
                     event_time_s=row.event_time_s, amount=float(row.amount), prediction=row.result,
                     origin=origin, stages=stages, retries=retries)

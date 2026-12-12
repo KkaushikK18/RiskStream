@@ -245,3 +245,23 @@ class AuditEventRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_audit_events_type_created", "event_type", "created_at"),)
+
+
+class IEEEClockRow(Base):
+    __tablename__ = "ieee_clocks"
+    scenario_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    split: Mapped[str] = mapped_column(String(4))
+    start_offset: Mapped[int] = mapped_column(Integer)
+    scored_count: Mapped[int] = mapped_column(Integer)
+    epoch: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class IEEEOutcomeRow(Base):
+    __tablename__ = "ieee_outcomes"
+    score_id: Mapped[int] = mapped_column(PK, ForeignKey("ieee_replay_scores.id"), primary_key=True,
+                                          autoincrement=False)
+    is_fraud: Mapped[bool] = mapped_column(Boolean)
+    source: Mapped[str] = mapped_column(String(32))
+    label_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

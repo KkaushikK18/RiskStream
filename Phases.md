@@ -1244,7 +1244,13 @@ streaming and API regression run passed 84 tests.
 **7.5.7 complete.** The [reader timeline](docs/api.md#ieee-cis-timeline) links the replay
 delivery, scoring stages, durable decision, retries and scored event by scenario and payment.
 The live pipeline test checks the first payment's two deliveries against one published outcome.
-Next is 7.5.8, the simulation clock and delayed outcomes.
+
+**7.5.8 complete.** [Scenario clock and delayed outcomes](docs/api.md#ieee-cis-scenario-clock).
+Migration 0005 separates simulation time and observed outcomes from immutable predictions.
+The scenario clock verifies the complete canonical replay range before releasing labels.
+On 13 December 2026 the 512-payment replay exercised an incomplete range, initial release,
+90 simulated days, an identical retry and rejection of a backwards jump.
+Next is 7.5.9, monitoring the replay using observations available at simulation time.
 
 ## Phase 8: Safe model rollout
 

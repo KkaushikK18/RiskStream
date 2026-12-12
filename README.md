@@ -343,7 +343,7 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 5 | Docker Compose environment: app image, API + workers as containers, MLflow, Prometheus, Grafana | done ([docs/local_environment.md](docs/local_environment.md)) |
 | 6 | Prometheus rules and alerts, Redis/PostgreSQL exporters, Grafana dashboards, runbooks | done ([docs/monitoring.md](docs/monitoring.md)) |
 | 7 | drift, delayed labels, retraining with Prefect, champion/challenger | done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
-| 7.5 | IEEE-CIS replay and transaction lifecycle | [lifecycle tracing](docs/api.md#ieee-cis-timeline) complete, simulation clock next |
+| 7.5 | IEEE-CIS replay and transaction lifecycle | [scenario clock and delayed outcomes](docs/api.md#ieee-cis-scenario-clock) complete, monitoring next |
 | 8 | shadow and canary deployment, rollback | pending |
 | 9 | load testing, scaling, failure injection | pending |
 | 10 | cloud-ready, not cloud-deployed: Terraform checked with `terraform validate` (no credentials), cost estimate, architecture diagram, deploy/destroy runbook; `apply` is never run | pending |

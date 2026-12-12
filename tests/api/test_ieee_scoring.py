@@ -131,3 +131,44 @@ def test_ieee_requires_scorer_and_loaded_runtime(make_client, replay):
     for headers, status in [({}, 401), (auth("reader"), 403), (auth("scorer"), 503)]:
         assert client.post(SCORE, json=payload, headers=headers).status_code == status
         assert client.get(FIELDS, headers=headers).status_code == status
+
+
+def test_scenario_clock(client, replay, monkeypatch):
+    import polars as pl
+
+    from riskstream.labels import ieee
+    from riskstream.storage.models import IEEEOutcomeRow
+
+    runtime, payload = replay
+    client.app.state.runtimes["ieee_cis"] = runtime
+    canonical = dict(payload["fields"], transaction_id="ieee_1", is_fraud=False)
+    monkeypatch.setattr(ieee, "load_split", lambda split: pl.DataFrame([canonical]).lazy())
+    clock = "/v1/ieee-cis/scenarios/demo/clock"
+    batch = {"split": "val", "count": 1}
+    writer = auth("labeler")
+    assert client.post(clock, json=batch, headers=auth("reader")).status_code == 403
+    assert client.post(clock, json=batch, headers=writer).status_code == 409
+    assert client.post(clock, json=batch | {"is_fraud": True}, headers=writer).status_code == 422
+    first = client.post(SCORE, json=payload, headers=auth())
+    url = first.headers["Location"].replace("?", "/timeline?")
+    start = client.post(clock, json=batch, headers=writer)
+    assert start.status_code == 200, start.text
+    assert start.json()["observed"] == 0
+    assert client.get(clock, headers=auth("reader")).json() == start.json()
+    assert client.get(clock.replace("demo", "other"), headers=auth()).status_code == 404
+    assert "is_fraud" not in client.get(url, headers=auth()).text
+    with client.app.state.sessions() as session:
+        assert session.query(IEEEOutcomeRow).count() == 0
+    assert client.post(clock, json=batch | {"split": "test"}, headers=writer).status_code == 409
+    later = batch | {"elapsed_s": 90 * 86400}
+    assert client.post(clock, json=later, headers=writer).json()["observed"] == 1
+    trace = client.get(url, headers=auth()).json()
+    outcome = trace["stages"][-1]
+    assert outcome["stage_id"] == "outcome_received"
+    assert outcome["details"]["is_fraud"] is False and outcome["details"]["source"] == "analyst_review"
+    assert trace["prediction"] == first.json()
+    assert client.post(clock, json=later, headers=writer).status_code == 200
+    assert client.post(clock, json=batch, headers=writer).status_code == 409
+    assert client.get(url, headers=auth()).json() == trace
+    canonical["amount"] += 1
+    assert client.post(clock, json=later, headers=writer).status_code == 409
