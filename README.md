@@ -345,13 +345,14 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 7 | drift, delayed labels, retraining with Prefect, champion/challenger | done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
 | 7.5 | IEEE-CIS replay and transaction lifecycle | [end-to-end checks](docs/phase_7_5_10.md) complete |
 | 8 | shadow and canary deployment, rollback | done ([release procedure](docs/phase_8.md)) |
+| 8.5 | Interactive RiskStream Operations Console | [plan](docs/phase_8_5_1.md) and [offline walkthrough](docs/console/prototype.html) ready, live integration next |
 | 9 | load testing, scaling, failure injection | pending |
 | 10 | cloud-ready, not cloud-deployed: Terraform checked with `terraform validate` (no credentials), cost estimate, architecture diagram, deploy/destroy runbook; `apply` is never run | pending |
 | 11 | CI/CD on GitHub Actions without AWS; deploy step written but manual and disabled; hardening | pending |
 
 **Demo options.** The project is not deployed to AWS (cost). It is shown through a recorded walkthrough of the
 scripted local demo ([Phases.md](Phases.md#d1b-demo-options-without-a-cloud-deployment)), this README with
-screenshots and measured numbers, optionally a local Ops console after Phase 8, and optionally a time-boxed VPS or
+screenshots and measured numbers, the [console prototype](docs/console/prototype.html), and optionally a time-boxed VPS or
 Docker Compose demo. Limits: there is no proof of a managed-cloud run, and capacity numbers are from one laptop
 (5.9 GB RAM) only.
 

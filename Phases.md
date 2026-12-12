@@ -34,6 +34,7 @@ one with an example. It ends with one full example of the finished system.
 - [Part C: Planned phases](#part-c-planned-phases)
   - [Phase 7: Learning from outcomes](#phase-7-learning-from-outcomes)
   - [Phase 8: Safe model rollout](#phase-8-safe-model-rollout)
+  - [Phase 8.5: Interactive RiskStream Operations Console](#phase-85-interactive-riskstream-operations-console)
   - [Phase 9: Load, scale and failure testing](#phase-9-load-scale-and-failure-testing)
   - [Phase 10: Cloud-ready Terraform, not deployed](#phase-10-cloud-ready-terraform-not-deployed)
   - [Phase 11: CI/CD on GitHub Actions and hardening](#phase-11-cicd-on-github-actions-and-hardening)
@@ -136,6 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.1 design and architecture](docs/phase_8_5_1.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1291,12 +1293,32 @@ activated in the application database.
   rehearsal exceeded queue capacity and was refused. Approved test fixtures verified
   canary progression and rollback independently of the rejected candidate.
 
-### Handed to Phase 9
+### Handed to the console and Phase 9
 
 Measure sustained latency, queue loss, database contention and peak two-model memory
 under load. Check mixed replicas and recovery from a process crash. The 768 MB API
 container budget remains a capacity question. The [Phase 7.5 measurements](docs/phase_7_5_10.md)
 are single-model evidence only.
+
+---
+
+## Phase 8.5: Interactive RiskStream Operations Console
+
+### Goal
+
+Let a reviewer follow a payment from ingestion to outcome, change a proposed policy,
+and inspect the operational and deployment consequences in the same console.
+
+### Status
+
+**8.5.1 complete.** See the [requirements, architecture and acceptance tests](docs/phase_8_5_1.md)
+and [offline prototype](docs/console/prototype.html). Open the HTML locally for the
+four-step rehearsal. The live console is still to be implemented.
+
+**Next, 8.5.2** adds authenticated scenario jobs, replay controls, committed event
+checkpoints and resumable delivery. The following stages cover the operations home,
+simulator, trace, explanations, policy lab, cases, clock, performance, drift, releases,
+guided mode and browser verification. Phase 9 follows the console integration tests.
 
 ---
 
@@ -1313,6 +1335,7 @@ Phase 8 (the full serving setup, with two models), Phase 6 (alerts and dashboard
 (Compose, which can run several API copies), and Phase 4 (consumers that scale up to the 6 partitions).
 
 ### What will be built
+- **Console tests** cover concurrent viewers, event delivery delay, reconnect bursts, browser memory and rendering.
 - **Load tests** (k6 or Locust): steady load, ramp, spike and a long soak, measuring p50, p95 and p99 latency,
   throughput, error rate and the point where the service saturates.
 - **Bottleneck analysis:** which resource limits it first (CPU, the database pool, PostgreSQL writes, Redis, the
@@ -1485,8 +1508,8 @@ Because the project is cloud-ready but not cloud-deployed, it is shown in these 
    recovery). This is the main option and costs nothing.
 2. **README with screenshots and measured numbers** (dashboards, test counts, latency, evaluation results), each
    number tied to the report or command that produced it.
-3. **Optional local Ops console** after Phase 8, a small page for decisions, review queue and model rollout state.
-   Only if you want a visual front end; it runs on the laptop.
+3. **Interactive RiskStream Operations Console** in Phase 8.5, the planned primary capstone experience.
+   The [planning prototype](docs/console/prototype.html) runs locally with offline data.
 4. **Optional time-boxed VPS or Docker Compose demo:** the same Compose stack on one rented server for a few hours,
    then deleted. It is optional, costs a small amount, and is not required.
 

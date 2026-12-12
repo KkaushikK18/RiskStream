@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RiskStream · Payment walkthrough</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122d38;--muted:#506976;--paper:#f3f6f5;--line:#d8e1e0;--green:#086958;--gold:#865006}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI",sans-serif}
+header,footer,.row,nav,.actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{background:var(--ink);color:white;padding:16px max(5vw,20px)}
+header strong{font-size:22px;letter-spacing:-1px}header span{color:#8dedd0}
+small,.meta,dt{color:var(--muted);font-size:14px} header small{color:#d6e5e6}
+main{width:min(1130px,92%);margin:32px auto}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1px}
+h2{font-size:25px;line-height:1.28}h3{font-size:17px}
+p{margin:12px 0;color:var(--muted)}
+button{font:inherit;font-weight:600;color:var(--ink);background:white;border:1px solid #a5b6b9;border-radius:7px;padding:9px 16px;cursor:pointer}
+button:hover{background:#e7f5ee}button:focus-visible,input:focus-visible{outline:3px solid #2765cb;outline-offset:3px}
+nav{gap:0;margin:26px 0 18px;border-bottom:1px solid #b9cacb}
+nav button{flex:1;white-space:nowrap;background:transparent;border:none;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:13px 0}
+nav button[aria-current=step]{border-color:var(--green);color:var(--green);background:#e2efea}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:18px}
+article,aside{padding:clamp(18px,3vw,34px);background:white;border:1px solid var(--line);border-radius:14px}
+aside{background:var(--ink);color:white;border:none}
+aside small,aside dt,aside p{color:#b9cfd4}
+aside .num{font-size:50px;font-weight:600;letter-spacing:-2px;line-height:1.4}
+dl>div,.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid var(--line)}
+aside dl>div{border-color:#39525c}
+dd{font-weight:600;text-align:right}
+.tag{background:#ffe4ac;color:#653800;font-size:13px;font-weight:700;padding:5px 11px;border-radius:5px}
+.box{margin:20px 0;background:#e6f4ee;border-left:4px solid var(--green);padding:15px 18px}
+.box p{margin:3px 0;color:#25493f}
+ol{list-style:none;counter-reset:stages;padding:0}
+li{display:grid;grid-template-columns:33px 1fr;gap:14px;align-items:center;position:relative;padding:8px 0}
+li:before{counter-increment:stages;content:counter(stages);display:grid;place-items:center;background:#e4f3ee;color:var(--green);border-radius:50%;height:33px;font-weight:700}
+li small{display:block}
+.actions{margin-top:22px;justify-content:flex-start}
+.primary,button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+.primary:hover{background:#074c42}
+input{width:100%;accent-color:var(--green);margin:18px 0;cursor:pointer}
+output{font-size:24px;font-weight:700}
+footer{padding:20px 0;color:var(--muted);font-size:14px}
+meter{width:100%;height:20px}
+[hidden]{display:none!important}
+@media(max-width:800px){.grid{grid-template-columns:1fr}nav{display:grid;grid-template-columns:1fr 1fr}aside .num{font-size:34px}aside dl{display:grid;grid-template-columns:1fr 1fr;gap:10px}aside dl>div{display:block}aside dd{text-align:left}main{margin-top:16px}}
+</style>
+<header><strong><span>≋</span> RiskStream</strong><small>Operations console &nbsp; / &nbsp; Offline prototype</small></header>
+<main>
+<div class="row"><div><small>IEEE-CIS &nbsp; / &nbsp; VALIDATION WINDOW &nbsp; / &nbsp; 1,024 PAYMENTS</small>
+<h1>Payment investigation</h1></div><button id="reset">Restart walkthrough</button></div>
+<nav aria-label="Walkthrough steps">
+<button>01 &nbsp; Trace</button><button>02 &nbsp; Policy lab</button><button>03 &nbsp; Outcomes</button><button>04 &nbsp; Release</button>
+</nav>
+<div class="grid">
+<aside>
+<div class="row"><strong>ieee_3405305</strong><span class="tag">REVIEW</span></div>
+<p>Original fraud probability</p><div class="num">37.86%</div>
+<dl><div><dt>Amount</dt><dd>134.95</dd></div>
+<div><dt>Review from</dt><dd>14.72%</dd></div>
+<div><dt>Decline from</dt><dd>43.95%</dd></div>
+<div><dt>Scoring model</dt><dd>LightGBM</dd></div>
+<div><dt>Policy</dt><dd>ieee-1.1.0</dd></div>
+<div><dt>Outcome</dt><dd id="result">Unknown</dd></div></dl>
+<p>Original decision stays fixed throughout this exercise.</p>
+</aside>
+<article>
+<section>
+<h2 tabindex="-1">Why did this payment go to review?</h2>
+<p>Follow one historical payment from submission to the decision.</p>
+<ol>
+<li><div><strong>Payment selected</strong><small>2 May 2026 · 12:24:46 UTC · replay offset 746</small></div></li>
+<li><div><strong>Streaming route</strong><small>Replay producer → Redpanda → scoring worker</small></div></li>
+<li><div><strong>407 features prepared</strong><small>The model receives the payment fields without the fraud label.</small></div></li>
+<li><div><strong>37.86% falls inside the review range</strong><small>Above the review threshold and below the decline threshold.</small></div></li>
+<li><div><strong>Decision recorded</strong><small>In the live design, the relay acknowledgement appears separately.</small></div></li>
+</ol>
+<div class="actions"><button class="primary" data-go="1">Try another policy →</button></div>
+</section>
+<section hidden>
+<h2 tabindex="-1">What if review started later?</h2>
+<p>Try 40% to change this payment’s decision. Try 10% to see what happens to the review team.</p>
+<div class="row"><label for="threshold">Review threshold</label><output id="pct" for="threshold"></output></div>
+<input id="threshold" type="range" min="0" max="8" step="1" value="2">
+<div class="row"><small>5%</small><small>Decline fixed at 43.95%</small><small>43%</small></div>
+<div aria-live="polite"><div class="box"><strong id="decision"></strong><p id="why"></p></div>
+<div class="row"><strong>Projected reviews</strong><strong id="reviews"></strong></div>
+<meter id="queue" min="0" max="100" high="30" optimum="0" aria-label="Projected reviews out of 100 possible in this exercise"></meter>
+<p id="capacity"></p></div>
+<small>Based on the same 1,024 scores. Changing this control does not rerun the model or change the outcome simulation.</small>
+<div class="actions"><button id="restore">Restore threshold</button><button class="primary" data-go="2">Check outcomes →</button></div>
+</section>
+<section hidden>
+<h2 tabindex="-1">When does the outcome become known?</h2>
+<p>Time starts at the final event in the window, 2 May 2026 at 15:12:44 UTC. Pick a checkpoint to advance the simulation.</p>
+<div class="actions" id="times"><button>Start</button><button>+1 hour</button><button>+2 hours</button><button>+1 day</button><button>+30 days</button></div>
+<div aria-live="polite">
+<div class="box"><strong id="finding"></strong><p id="source"></p></div>
+<div class="line">Released labels <strong id="labels"></strong></div>
+<div class="line">Mature payments <strong id="mature"></strong></div>
+<p id="performance"></p></div>
+<div class="actions"><button class="primary" data-go="3">Inspect release gates →</button></div>
+</section>
+<section hidden>
+<h2 tabindex="-1">Should we replace the model?</h2>
+<p>Release decisions need evidence from many payments. This panel uses separate, recorded Phase 8 rehearsals.</p>
+<div class="box"><strong>Baseline retained</strong><p>The registered challenger failed evaluation 1. It can run in shadow mode only.</p></div>
+<h3>Amount-aware policy rehearsal</h3>
+<div class="line">Reviewed payments <strong>10 of 100</strong></div>
+<div class="line">Queue capacity <strong>3 of 100</strong></div>
+<div class="line">Canary gate <span class="tag">BLOCKED</span></div>
+<p>Seven reviews above capacity. The separate approved test fixture demonstrated rollback without changing the active deployment.</p>
+<div class="actions"><button data-go="1">Compare thresholds</button><button class="primary" data-go="0">Return to trace</button></div>
+</section>
+</article>
+</div>
+<footer>Offline rehearsal · Historical scores and simulated outcomes · No API calls or writes<a href="../phase_8_5_1.md">Design notes</a></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const tabs=[...document.querySelectorAll('nav button')], views=[...document.querySelectorAll('section')];
+function show(i,focus=true){
+  tabs.forEach((b,j)=>{b.setAttribute('aria-current',i===j?'step':'false');views[j].hidden=i!==j});
+  if(focus)views[i].querySelector('h2').focus();
+}
+tabs.forEach((b,i)=>b.onclick=()=>show(i));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(+b.dataset.go));
+function compare(){
+  const i=+el('threshold').value,t=[5,10,14.721209349419356,20,25,30,35,40,43][i],n=[100,52,24,11,5,4,2,0,0][i];
+  el('pct').value=t.toFixed(2)+'%';
+  el('threshold').setAttribute('aria-valuetext',el('pct').value);
+  el('decision').textContent=37.862285253546224>=t?'REVIEW · unchanged':'APPROVE · proposed';
+  el('why').textContent=37.862285253546224>=t?'The score still meets the threshold.':'The same score now falls below the review threshold.';
+  el('reviews').textContent=n+' of 1,024';
+  el('queue').value=n;
+  el('capacity').textContent=(100*n/1024).toFixed(2)+'% · '+(n>30?'Over':'Within')+' the 3% limit. Original queue: 24 payments.';
+}
+const times=[...el('times').children];
+function clock(i){
+  times.forEach((b,j)=>{b.disabled=j<i;b.style.opacity=j<i?'.45':'1';b.setAttribute('aria-pressed',j===i)});
+  el('labels').textContent=[7,8,9,22,32][i]+' / 1,024';
+  el('mature').textContent=(i===4?'1,024':'0')+' / 1,024';
+  el('result').textContent=i>=2?'Fraud':'Unknown';
+  el('finding').textContent=i>=2?'Fraud confirmed in simulation':'No outcome yet';
+  el('source').textContent=i>=2?'Simulated analyst review · 2 May at 17:00:59 UTC.':'An absent label does not confirm legitimacy.';
+  el('performance').textContent=i===4?'Observed precision 16.67% · recall 33.33%. Declined outcomes remain unknown.':'Performance waits for 720 hours of maturity. Early labels count towards coverage.';
+}
+times.forEach((b,i)=>b.onclick=()=>clock(i));
+el('threshold').oninput=compare;
+el('restore').onclick=()=>{el('threshold').value=2;compare()};
+el('reset').onclick=()=>{el('restore').click();clock(0);show(0)};
+show(0,false);compare();clock(0);
+</script>
+</html>
