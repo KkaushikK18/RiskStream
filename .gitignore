@@ -77,3 +77,6 @@ reports/load_testing/
 .cache/
 # Local secrets (API keys)
 /secrets/
+
+reports/phase_7_5_10/**/*.xml
+reports/phase_8/**/*.xml

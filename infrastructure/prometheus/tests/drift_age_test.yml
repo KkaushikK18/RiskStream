@@ -1,0 +1,33 @@
+# Match the fixture's 4-minute sample cadence across the nine-day simulation.
+rule_files:
+- ../alerts.yml
+evaluation_interval: 4m
+tests:
+- name: a stale drift run (older than 8 days) never alerts
+  interval: 4m
+  input_series:
+  - series: riskstream_drift_latest_features_drifted_share{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.5x3300
+  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0x3300
+  - series: riskstream_drift_latest_score_psi{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
+    values: 0.9x3300
+  alert_rule_test:
+  - eval_time: 7d
+    alertname: FeatureDriftWidespread
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        job: drift-monitor
+        instance: "h:9105"
+        dataset: ieee_cis
+      exp_annotations:
+        summary: 50% of model features drifted from the training data in the latest window
+        description: "At least 10% of features have PSI >= 0.25 against the reference. Open the drift report in reports/drift/ to see which."
+        runbook_url: docs/incident_runbooks.md#featuredriftwidespread
+  - eval_time: 9d
+    alertname: FeatureDriftWidespread
+    exp_alerts: []
+  - eval_time: 9d
+    alertname: ScoreDistributionDrift
+    exp_alerts: []

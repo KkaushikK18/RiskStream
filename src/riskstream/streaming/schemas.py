@@ -55,6 +55,7 @@ class IEEEIngested(EventBase):
 
 
 class IEEEScored(EventBase):
+    role: Literal["champion", "canary"] = "champion"
     trace_id: str | None = Field(None, pattern=r"^[a-f0-9]{64}$")
     dataset: Literal["ieee_cis"]
     scenario_id: str = Field(pattern=IDENTIFIER)
@@ -71,6 +72,8 @@ class IEEEScored(EventBase):
 
 class ScoredTransaction(EventBase):
     """Written by the API into the outbox; published by the relay."""
+
+    role: Literal["champion", "canary"] = "champion"
 
     transaction_id: str
     event_time: datetime

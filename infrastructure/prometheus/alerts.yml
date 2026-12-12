@@ -267,3 +267,20 @@ groups:
           summary: "Redpanda reports low disk space"
           description: "When the disk fills, producers are rejected."
           runbook_url: docs/incident_runbooks.md#redpandadisklow
+
+  - name: riskstream-rollout
+    rules:
+      - alert: RolloutReverted
+        expr: increase(riskstream_rollout_rollbacks_total[5m]) > 0 or (riskstream_rollout_rollbacks_total > 0 unless riskstream_rollout_rollbacks_total offset 5m)
+        labels: {severity: critical}
+        annotations:
+          summary: "Automatic rollback on {{ $labels.dataset }}"
+          description: "Check the deployment audit for {{ $labels.reason }} and confirm baseline decisions."
+          runbook_url: docs/incident_runbooks.md#rolloutreverted
+      - alert: RolloutObserverFailure
+        expr: increase(riskstream_rollout_failures_total[5m]) > 0 or (riskstream_rollout_failures_total > 0 unless riskstream_rollout_failures_total offset 5m)
+        labels: {severity: warning}
+        annotations:
+          summary: "Rollout observation failed on {{ $labels.dataset }}"
+          description: "Investigate {{ $labels.reason }} before increasing traffic."
+          runbook_url: docs/incident_runbooks.md#rolloutobserverfailure

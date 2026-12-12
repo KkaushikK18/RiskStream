@@ -13,7 +13,7 @@ from riskstream.storage.repositories.events import add_audit_event
 def active_deployment(session: Session) -> ModelDeploymentRow | None:
     return session.execute(
         select(ModelDeploymentRow)
-        .where(ModelDeploymentRow.status == "active")
+        .where(ModelDeploymentRow.status == "active", ModelDeploymentRow.rollout_dataset.is_(None))
         .order_by(ModelDeploymentRow.id.desc())
         .limit(1)
     ).scalar_one_or_none()
@@ -33,7 +33,7 @@ def record_loaded_model(session: Session, *, model_version: str, policy_version:
     if changed:
         session.execute(
             update(ModelDeploymentRow)
-            .where(ModelDeploymentRow.status == "active")
+            .where(ModelDeploymentRow.status == "active", ModelDeploymentRow.rollout_dataset.is_(None))
             .values(status="inactive", deactivated_at=now)
         )
         session.add(ModelDeploymentRow(

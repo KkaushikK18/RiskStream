@@ -170,10 +170,25 @@ def ieee_monitoring(request: Request, scenario_id: str = Path(pattern=IDENTIFIER
                     model_version: str | None = Query(None, min_length=1, max_length=256),
                     policy_version: str | None = Query(None, min_length=1, max_length=256),
                     transaction_id: str | None = Query(None, pattern=IDENTIFIER),
-                    role: Literal["champion"] = "champion",
+                    role: Literal["champion", "canary"] = "champion",
                     _: Principal = Depends(require_role("reader"))) -> dict:
     """Observed performance and drift for one clock-verified scoring cohort."""
     from riskstream.monitoring.ieee_live import report
 
     with session_scope(_sessions(request)) as session:
         return report(session, scenario_id, model_version, policy_version, transaction_id, role)
+
+
+@router.get("/rollouts/{dataset}", responses=ERRORS, tags=["operations"])
+def rollout_status(request: Request, dataset: Literal["paysim", "ieee_cis"],
+                   generation: int | None = Query(None, ge=1),
+                   _: Principal = Depends(require_role("reader"))) -> dict:
+    """Read aggregate rollout evidence. Release changes are operator CLI actions."""
+    from riskstream.inference.release_cli import status
+
+    with session_scope(_sessions(request)) as session:
+        try:
+            result = status(session, dataset, generation)
+        except ValueError as exc:
+            raise AppError(404, "generation_not_found", "No matching rollout generation") from exc
+    return result | {"candidate_loaded": dataset in request.app.state.rollouts}

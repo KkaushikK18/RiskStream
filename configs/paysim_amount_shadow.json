@@ -1,0 +1,13 @@
+{
+  "model_version": "20261120113918-paysim-lightgbm",
+  "policy_version": "paysim-amount-shadow-v1",
+  "strategy": "amount_aware",
+  "thresholds": {
+    "review": 0.018518518518518517,
+    "decline": 1.0
+  },
+  "max_review_rate": 0.02,
+  "approval": {
+    "status": "unapproved"
+  }
+}

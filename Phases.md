@@ -134,8 +134,8 @@ flowchart LR
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
-| 7.5 | Unified transaction lifecycle | in progress | [Scenario streaming](docs/streaming.md#ieee-cis-scenario-replay) complete, tracing next |
-| 8 | Safe model rollout | planned | shadow, canary, rollback |
+| 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
+| 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1256,7 +1256,13 @@ clock-verified PostgreSQL decisions and released observations. Migration 0006 re
 ordered cohort membership and the scoring policy's review limit. The 1,024-payment
 validation replay checked disjoint drift windows, label coverage, 720-hour maturity,
 observed metrics and cost against the offline calculation after 90 simulated days.
-Retraining remains offline. Next is 7.5.10, end-to-end validation.
+Retraining remains offline.
+
+**7.5.10 complete.** [Reproducible exit checks](docs/phase_7_5_10.md) through Uvicorn,
+PostgreSQL and Redpanda on two 1,024-payment windows. All 833,536 feature values and
+2,048 decisions matched offline references. A new API instance recovered the same clock,
+report and released timeline. PaySim parity and injected Redis failure checks passed.
+The next rollout phase still requires an eligible candidate.
 
 ## Phase 8: Safe model rollout
 
@@ -1265,57 +1271,32 @@ Replace the live model, or its decision policy, without risking real payments: t
 small share of traffic, and be able to undo it within minutes.
 
 ### Status
-Planned.
+Implemented locally. See the [release and rollback runbook](docs/phase_8.md).
+The current rejected IEEE challenger remains ineligible for canary. No release was
+activated in the application database.
 
-### Built on
+### Implementation
 
-| From | What Phase 8 uses |
-|---|---|
-| Phase 3 | `predictions.role` (unique per transaction and role, so a shadow prediction cannot overwrite the champion's), `model_deployments` (activate and deactivate), `audit_events` |
-| Phase 7 | the registered challenger, the promotion record, and the performance, drift and queue monitors |
-| Phase 6 | the alert system, which becomes the canary's safety net |
-| Phase 2 / ADR 0006 | the deferred amount-aware policy, which is rolled out as a policy change |
+- Both serving paths can load a pinned challenger or resolve an MLflow alias to a
+  local bundle. The baseline runs first. Shadow inference is asynchronous after commit.
+- Per-dataset generations and audits record shadow, 1%, 5%, 25%, 100% and rollback.
+  Promotion requires evidence, named approval and healthy paired decisions.
+- PaySim predictions distinguish champion, shadow and canary. IEEE records preserve
+  the served role and keep shadow observations in a separate audit stream.
+- Paired reports compare agreement, decision mix, scores, workload and mature known
+  outcomes. Grafana and Prometheus cover release health and automatic reversions.
+- Deterministic routing and stored retries preserve payment identity. Candidate errors,
+  inference timeouts, review capacity and score shift can return traffic to baseline.
+- The expected-cost policy from ADR 0006 can run through the same gates. The IEEE
+  rehearsal exceeded queue capacity and was refused. Approved test fixtures verified
+  canary progression and rollback independently of the rejected candidate.
 
-### What will be built
-- **Multi-model serving:** the API loads the champion and, optionally, a challenger by registry alias. Every
-  request is still answered by the champion.
-- **Shadow mode:** the challenger scores the same request and its prediction is stored with `role = shadow`
-  without affecting the response, its latency or its failure behaviour (a failing shadow model must never fail a
-  payment).
-- **Shadow analysis:** agreement rate with the champion, score and decision distributions, would-be review queue,
-  and, once labels mature, would-be performance and cost.
-- **Canary:** a deterministic share of traffic (for example 1%, then 5%, 25%, 100%) is decided by the challenger,
-  chosen by hashing the account or transaction id so the same payment always takes the same path.
-- **Guardrails and rollback:** if the error rate, latency, review-queue share or score distribution moves outside
-  limits, the system returns to the champion. A manual rollback command exists too. Every change is a
-  `model_deployments` row and an `audit_events` entry.
-- **Policy rollout:** the amount-aware policy goes through the same shadow and canary steps.
-- **Runbook and dashboard** for releases and rollbacks.
+### Handed to Phase 9
 
-### Handed to the next phase
-A release procedure with records, multi-model serving and a tested rollback. These add load and new failure modes,
-which Phase 9 measures.
-
-### Left for the next phase
-How much traffic the system can take, how it behaves when parts fail during a rollout, and how to scale it.
-
-### Risks and open decisions
-- Memory: two models loaded at once in a 768 MB API container; model size matters (the IEEE-CIS LightGBM is about
-  14 MB serialized).
-- Whether IEEE-CIS is served live at this point (needs a new request format and online features); proposed:
-  only after the PaySim rollout works.
-
-### Example workflow *(illustrative)*
-```powershell
-python -m riskstream.cli deploy --challenger <new> --mode shadow                 # (planned)
-python -m riskstream.cli rollout-status                                          # agreement, queue, latency (planned)
-python -m riskstream.cli deploy --challenger <new> --mode canary --percent 5     # (planned)
-# an alert fires, or you decide it is not good enough:
-python -m riskstream.cli rollback                                                # (planned) back to the champion
-```
-What you would see: two lines on a Grafana panel (champion and challenger), the canary share rising in steps,
-`model_deployments` showing which version was active when, and after a rollback the next score response
-carrying the champion's `model_version` again.
+Measure sustained latency, queue loss, database contention and peak two-model memory
+under load. Check mixed replicas and recovery from a process crash. The 768 MB API
+container budget remains a capacity question. The [Phase 7.5 measurements](docs/phase_7_5_10.md)
+are single-model evidence only.
 
 ---
 

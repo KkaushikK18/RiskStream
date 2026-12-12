@@ -454,3 +454,18 @@ peaks around 850 MB during a bootstrap; that is expected.
 lower it for a local stack if needed.
 
 **Verify.** `redpanda_storage_disk_free_space_alert` is 0.
+
+## RolloutReverted
+
+Read the latest generation with `python -m riskstream.cli rollout-status --dataset ieee_cis`
+(use paysim for the PaySim alert). Verify baseline mode and check the previous generation
+with `--generation ID`. Look for candidate_error, latency, review_capacity, score_shift
+or artifact_mismatch. Confirm a new payment uses the baseline. Repeat shadow verification
+after correcting the cause. See the [release procedure](phase_8.md).
+
+## RolloutObserverFailure
+
+Check the API logs and the failure reason. Inspect artifact paths, alias resolution,
+pool capacity and database writes. Stop progression. Roll back a running canary with
+`python -m riskstream.cli rollback --dataset ieee_cis --actor NAME` for the affected
+dataset. Resolve missing observations before starting another shadow generation.

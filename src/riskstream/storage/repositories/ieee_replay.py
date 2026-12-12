@@ -51,7 +51,7 @@ def store(session: Session, *, fields: dict, features: dict, result: dict, diges
     # PaySim cleanup matches payload.transaction_id. Keep the IEEE source ID scoped separately.
     key = event_key(scenario, transaction)
     add_outbox_event(session, TOPIC_IEEE_SCORED, key, {
-        "trace_id": key, "dataset": "ieee_cis", "scenario_id": scenario, "source_transaction_id": transaction,
+        "role": result.get("role", "champion"), "trace_id": key, "dataset": "ieee_cis", "scenario_id": scenario, "source_transaction_id": transaction,
         "event_time_s": fields["event_time_s"], "amount": fields["amount"],
         **{k: result[k] for k in ("model_version", "feature_version", "policy_version",
                                    "fraud_probability", "decision", "scored_at")},

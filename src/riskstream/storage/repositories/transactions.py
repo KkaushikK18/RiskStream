@@ -14,10 +14,11 @@ def get_transaction(session: Session, transaction_id: str) -> TransactionRow | N
     ).scalar_one_or_none()
 
 
-def get_prediction(session: Session, transaction_id: str, role: str = "champion") -> PredictionRow | None:
+def get_prediction(session: Session, transaction_id: str, role: str | None = None) -> PredictionRow | None:
     return session.execute(
         select(PredictionRow).where(
-            PredictionRow.transaction_id == transaction_id, PredictionRow.role == role
+            PredictionRow.transaction_id == transaction_id,
+            PredictionRow.role == role if role else PredictionRow.role.in_(("champion", "canary"))
         )
     ).scalar_one_or_none()
 
@@ -34,7 +35,7 @@ def list_predictions(session: Session, *, decision: str | None, before_id: int |
     q = (
         select(PredictionRow, TransactionRow)
         .join(TransactionRow, TransactionRow.transaction_id == PredictionRow.transaction_id)
-        .where(PredictionRow.role == "champion")
+        .where(PredictionRow.role.in_(("champion", "canary")))
         .order_by(PredictionRow.id.desc())
         .limit(limit)
     )

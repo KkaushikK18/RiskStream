@@ -318,8 +318,8 @@ POST once to verify and save membership. Use a reader key for
   range stays out, including a payment sharing the same timestamp. The endpoint reads
   PostgreSQL without loading historical truth, recomputing predictions or reading the model.
 - Pass `?transaction_id=ieee_1` to open the entire cohort containing a transaction.
-  Optional filters are `model_version`, `policy_version` and `role=champion` (the only
-  IEEE scoring role today). Mixed model, policy or feature versions require selection
+  Optional filters are `model_version`, `policy_version` and `role=champion` (default)
+  or `role=canary` for a canary cohort. Mixed model, policy or feature versions require selection
   (409). Missing clock, payment or cohort returns 404.
 - `labels` counts released observations, including early reviews. `overall.decisions`
   and review share include all payments. Review limits come from scoring time and are
@@ -339,3 +339,12 @@ POST once to verify and save membership. Use a reader key for
 - For a demo, replay 1,024 validation payments, set count to 1024 with elapsed_s 0,
   then repeat with elapsed_s 7776000. Compare labels and matured performance.
   Advancing time alone should leave the decision mix and input drift unchanged.
+
+## Rollout observations
+
+Both score endpoints return the served role (champion or canary) including on retries.
+Use a reader key for `GET /v1/rollouts/paysim` or `GET /v1/rollouts/ieee_cis`.
+An optional positive generation parameter selects a previous rollout. Unknown or
+cross-dataset generations return 404. The candidate_loaded flag refers to the current
+API process. The mode and generation refer to persisted release state. The
+[operator runbook](phase_8.md) describes the paired statistics, limitations and CLI.

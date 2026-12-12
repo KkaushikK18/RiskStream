@@ -187,6 +187,8 @@ class ModelDeploymentRow(Base):
     activated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     activated_by: Mapped[str] = mapped_column(String(128))
+    rollout_dataset: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    rollout: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
 
     __table_args__ = (
         CheckConstraint("status IN ('active', 'inactive')", name="ck_model_deployments_status"),

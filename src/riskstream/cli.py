@@ -625,7 +625,10 @@ def build_parser() -> argparse.ArgumentParser:
     pm.add_argument("--mlflow-uri")
     pm.set_defaults(func=cmd_promote_model)
 
+    from riskstream.inference.release_cli import register as register_rollout
     from riskstream.streaming.cli_commands import register as register_streaming
+
+    register_rollout(sub)
 
     register_streaming(sub)
     return p

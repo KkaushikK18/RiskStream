@@ -130,7 +130,22 @@ def create_app(settings: Settings | None = None, cfg: AppConfig | None = None, *
         if state.model is not None and state.sessions is not None:
             await anyio.to_thread.run_sync(_record_deployment, app)
         _wire(app)
+        from riskstream.inference.release import load_candidate
+        from riskstream.inference.rollout import Rollout
+
+        state.rollouts = {}
+        for dataset, spec in settings.rollout_candidates.items():
+            try:
+                candidate = await anyio.to_thread.run_sync(load_candidate, state.runtimes[dataset], dataset, spec)
+                state.rollouts[dataset] = Rollout(state.sessions, candidate)
+            except Exception:
+                logger.exception("Candidate unavailable for %s, retaining baseline", dataset)
+                metrics.ROLLOUT_FAILURES.labels(dataset, "load").inc()
+        if state.service:
+            state.service.rollout = state.rollouts.get("paysim")
         yield
+        for rollout in state.rollouts.values():
+            await anyio.to_thread.run_sync(rollout.pool.shutdown)
         if state.owns_engine and state.engine is not None:
             state.engine.dispose()
 

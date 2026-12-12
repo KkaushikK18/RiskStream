@@ -1,5 +1,5 @@
 # promtool unit tests for alerts.yml. Run:
-#   docker run --rm -v "${PWD}/infrastructure/prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 test rules /p/tests/alerts_test.yml
+#   docker run --rm -v "${PWD}/infrastructure/prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 test rules /p/tests/alerts_test.yml /p/tests/drift_age_test.yml
 # (python -m pytest tests/unit/test_observability_config.py runs it too.)
 rule_files:
 - ../alerts.yml
@@ -520,34 +520,6 @@ tests:
   - eval_time: 20m
     alertname: FeatureDriftWidespread
     exp_alerts: []
-- name: a stale drift run (older than 8 days) never alerts
-  interval: 4m
-  input_series:
-  - series: riskstream_drift_latest_features_drifted_share{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
-    values: 0.5x3300
-  - series: riskstream_drift_last_run_timestamp_seconds{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
-    values: 0x3300
-  - series: riskstream_drift_latest_score_psi{job="drift-monitor", instance="h:9105", dataset="ieee_cis"}
-    values: 0.9x3300
-  alert_rule_test:
-  - eval_time: 7d
-    alertname: FeatureDriftWidespread
-    exp_alerts:
-    - exp_labels:
-        severity: warning
-        job: drift-monitor
-        instance: "h:9105"
-        dataset: ieee_cis
-      exp_annotations:
-        summary: 50% of model features drifted from the training data in the latest window
-        description: "At least 10% of features have PSI >= 0.25 against the reference. Open the drift report in reports/drift/ to see which."
-        runbook_url: docs/incident_runbooks.md#featuredriftwidespread
-  - eval_time: 9d
-    alertname: FeatureDriftWidespread
-    exp_alerts: []
-  - eval_time: 9d
-    alertname: ScoreDistributionDrift
-    exp_alerts: []
 - name: score drift fires at PSI 0.25 and not below
   interval: 1m
   input_series:
@@ -572,3 +544,28 @@ tests:
         summary: Model score distribution shifted (PSI 0.30) against the baseline window
         description: "The scores the model produces no longer look like the baseline, so the policy thresholds and the review queue size may no longer fit."
         runbook_url: docs/incident_runbooks.md#scoredistributiondrift
+
+- name: first rollback and observer failure are visible from the first scrape
+  interval: 15s
+  input_series:
+  - series: riskstream_rollout_rollbacks_total{dataset="ieee_cis",reason="latency"}
+    values: 1 1 1
+  - series: riskstream_rollout_failures_total{dataset="paysim",reason="storage"}
+    values: 1 1 1
+  alert_rule_test:
+  - eval_time: 30s
+    alertname: RolloutReverted
+    exp_alerts:
+    - exp_labels: {dataset: ieee_cis, reason: latency, severity: critical}
+      exp_annotations:
+        summary: "Automatic rollback on ieee_cis"
+        description: "Check the deployment audit for latency and confirm baseline decisions."
+        runbook_url: docs/incident_runbooks.md#rolloutreverted
+  - eval_time: 30s
+    alertname: RolloutObserverFailure
+    exp_alerts:
+    - exp_labels: {dataset: paysim, reason: storage, severity: warning}
+      exp_annotations:
+        summary: "Rollout observation failed on paysim"
+        description: "Investigate storage before increasing traffic."
+        runbook_url: docs/incident_runbooks.md#rolloutobserverfailure

@@ -70,10 +70,11 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
             return stored
 
     runtime = ieee_runtime(request)
-    result, features = _predict_ieee(req, runtime, trace)
+    rollout = request.app.state.rollouts.get("ieee_cis")
     with sessions.begin() as session:
+        result, features, model, attempt = _predict_ieee(req, runtime, trace, session, rollout)
         inserted = ieee_replay.store(session, fields=req.fields, features=features,
-                                     review_limit=runtime.model.policy.review_queue_limit,
+                                     review_limit=model.policy.review_queue_limit,
                                      result=result.model_dump(mode="json"), digest=digest, actor=principal.name)
         if not inserted:
             previous = ieee_replay.lookup(session, req.scenario_id, req.transaction_id)
@@ -84,10 +85,14 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
             trace.save(session, retry=True)
             return stored
         trace.save(session)
+        if attempt and not attempt.shadow:
+            rollout.save(session, attempt)
+    if rollout:
+        rollout.submit(attempt)
     return result
 
 
-def _predict_ieee(req: IEEEReplayRequest, runtime: ModelRuntime, trace: Trace) -> tuple[IEEEReplayResponse, dict]:
+def _predict_ieee(req: IEEEReplayRequest, runtime: ModelRuntime, trace: Trace, session, rollout):
     start = perf_counter()
     try:
         features = runtime.ieee_features.transform(req.fields)
@@ -99,22 +104,31 @@ def _predict_ieee(req: IEEEReplayRequest, runtime: ModelRuntime, trace: Trace) -
     try:
         probability = model.predict_one(features)
         predicted = perf_counter()
-        trace.mark("prediction_generated", predicted - prepared, model_version=model.model_version)
         decision = model.policy.decide(probability)
+        attempt = None
+        if rollout:
+            key = ieee_replay.event_key(req.scenario_id, req.transaction_id)
+            model, probability, decision, attempt = rollout.choose(
+                session, key, features, req.fields["amount"], probability, decision, req.scenario_id)
+            predicted = perf_counter()
+        trace.mark("prediction_generated", predicted - prepared, model_version=model.model_version)
     except ModelLoadError as exc:
         raise AppError(503, "model_unavailable", "IEEE-CIS prediction failed") from exc
     end = perf_counter()
     trace.mark("policy_applied", end - predicted, decision=decision.decision)
+    canary = bool(attempt and attempt.served)
+    amount_aware = canary and rollout.candidate.identity["strategy"] == "amount_aware"
     return IEEEReplayResponse(
+        role="canary" if canary else "champion",
         scenario_id=req.scenario_id, transaction_id=req.transaction_id,
         fraud_probability=probability, decision=decision.decision, risk_level=decision.risk_level,
         model_version=model.model_version, feature_version=model.feature_version,
-        policy_version=model.policy.policy_version, review_threshold=model.policy.review_threshold,
-        decline_threshold=model.policy.decline_threshold, scored_at=datetime.now(UTC),
+        policy_version=model.policy.policy_version, review_threshold=None if amount_aware else model.policy.review_threshold,
+        decline_threshold=None if amount_aware else model.policy.decline_threshold, scored_at=datetime.now(UTC),
         latency=Latency(feature_ms=round((prepared - start) * 1000, 3),
                         inference_ms=round((end - prepared) * 1000, 3),
                         total_ms=round((end - start) * 1000, 3)),
-    ), features
+    ), features, model, attempt
 
 
 @router.post(
@@ -143,7 +157,7 @@ def score(req: ScoreRequest, response: Response, principal: Principal = Depends(
     response.status_code = 200 if r.idempotent_replay else 201
     response.headers["Location"] = f"/v1/transactions/{r.transaction_id}"
     return ScoreResponse(
-        transaction_id=r.transaction_id, fraud_probability=r.fraud_probability, risk_level=r.risk_level,
+        role=r.role, transaction_id=r.transaction_id, fraud_probability=r.fraud_probability, risk_level=r.risk_level,
         decision=r.decision, model_version=r.model_version, policy_version=r.policy_version,
         feature_version=r.feature_version, scored_at=r.scored_at, idempotent_replay=r.idempotent_replay,
         feature_source=r.feature_source,

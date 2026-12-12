@@ -124,7 +124,7 @@ and in the *Firing alerts* panel. Notification routing is a deployment concern.
 
 ```powershell
 # alert rule unit tests (also run by pytest when Docker is available)
-docker run --rm -v "${PWD}\infrastructure\prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 test rules /p/tests/alerts_test.yml
+docker run --rm -v "${PWD}\infrastructure\prometheus:/p" --entrypoint promtool prom/prometheus:v3.5.0 test rules /p/tests/alerts_test.yml /p/tests/drift_age_test.yml
 
 # config tests: dashboards up to date, every query/rule uses a known metric,
 # every alert has severity + runbook section, exporter timeouts, DB grants, gauges, log fields

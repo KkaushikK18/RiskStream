@@ -57,6 +57,7 @@ def metric_names(expr: str) -> set[str]:
     stripped = re.sub(r"\{[^}]*\}", "", expr)          # label matchers
     stripped = re.sub(r'"[^"]*"', "", stripped)         # string literals
     stripped = re.sub(r"\[[^\]]*\]", "", stripped)      # range selectors
+    stripped = re.sub(r"\boffset\s+[-+]?(?:\d+(?:ms|[smhdwy]))+\b", "", stripped)
     stripped = re.sub(r"\bby\s*\([^)]*\)", "", stripped)
     stripped = re.sub(r"\b(?:without|on|ignoring)\s*\([^)]*\)", "", stripped)
     stripped = re.sub(r"(?<![A-Za-z0-9_:])\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", "", stripped)  # numbers, 1e-9
@@ -176,6 +177,7 @@ def test_latency_alert_has_traffic_guard():
 
 
 def test_metric_name_extraction():
+    assert metric_names("counter_total offset 5m") == {"counter_total"}
     names = metric_names('sum by (le, route) (rate(riskstream_x_bucket{route="/v1/score"}[5m])) '
                          '/ clamp_min(max(up{tier="app"}), 1e-9) > 650e6')
     assert names == {"riskstream_x_bucket", "up"}
@@ -209,8 +211,9 @@ def test_alert_expressions_reference_known_metrics():
 
 
 def test_every_alert_has_a_promtool_unit_test():
-    tests = yaml.safe_load((PROM / "tests" / "alerts_test.yml").read_text(encoding="utf-8"))
-    tested = {c["alertname"] for t in tests["tests"] for c in t.get("alert_rule_test", [])}
+    tests = [t for path in (PROM / "tests").glob("*_test.yml")
+             for t in yaml.safe_load(path.read_text(encoding="utf-8"))["tests"]]
+    tested = {c["alertname"] for t in tests for c in t.get("alert_rule_test", [])}
     alerts = {r["alert"] for r in load_rules() if "alert" in r}
     assert alerts <= tested, sorted(alerts - tested)
 
@@ -306,8 +309,9 @@ def _docker_ok() -> bool:
 
 @pytest.mark.skipif(not _docker_ok(), reason="Docker not available")
 def test_promtool_rule_tests_pass():
-    r = subprocess.run(["docker", "run", "--rm", "-v", f"{PROM}:/p", "--entrypoint", "promtool",
-                        "prom/prometheus:v3.5.0", "test", "rules", "/p/tests/alerts_test.yml"],
+    r = subprocess.run(["docker", "run", "--rm", "-e", "GOMAXPROCS=2", "-v", f"{PROM}:/p", "--entrypoint", "promtool",
+                        "prom/prometheus:v3.5.0", "test", "rules", "/p/tests/alerts_test.yml",
+                        "/p/tests/drift_age_test.yml"],
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0 and "SUCCESS" in r.stdout + r.stderr, r.stdout + r.stderr
 

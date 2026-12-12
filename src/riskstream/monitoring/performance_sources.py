@@ -106,7 +106,7 @@ def live_frame(session: Session, truth: pl.DataFrame) -> tuple[pl.DataFrame, int
                    PredictionRow.fraud_probability, TransactionRow.amount, LabelRow.is_fraud, LabelRow.label_time)
             .join(PredictionRow, PredictionRow.transaction_id == TransactionRow.transaction_id)
             .outerjoin(LabelRow, LabelRow.transaction_id == TransactionRow.transaction_id)
-            .where(PredictionRow.role == "champion").order_by(TransactionRow.step, TransactionRow.id))
+            .where(PredictionRow.role.in_(("champion", "canary"))).order_by(TransactionRow.step, TransactionRow.id))
     rows = session.execute(stmt).all()
     scored = pl.DataFrame({
         "transaction_id": [r[0] for r in rows], "event_time": [utc(r[1]) for r in rows],

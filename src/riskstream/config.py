@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     ieee_model_bundle_path: str | None = None
     ieee_policy_path: str | None = None
     ieee_features_path: str | None = None
+    rollout_candidates: dict[str, dict[str, str]] = {}
     # JSON list of ApiKeyEntry objects.
     api_keys: list[ApiKeyEntry] = Field(default_factory=list)
     instance_id: str = Field(default_factory=_default_instance_id)

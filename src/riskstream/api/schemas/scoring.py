@@ -101,8 +101,9 @@ class IEEEReplayResponse(StrictModel):
     model_version: str
     feature_version: str
     policy_version: str
-    review_threshold: float
-    decline_threshold: float
+    review_threshold: float | None
+    decline_threshold: float | None
+    role: Literal["champion", "canary"] = "champion"
     scored_at: AwareDatetime
     latency: Latency
 
@@ -120,6 +121,7 @@ class IEEEReplayPage(StrictModel):
 
 
 class ScoreResponse(StrictModel):
+    role: Literal["champion", "canary"] = "champion"
     transaction_id: str
     fraud_probability: float = Field(ge=0, le=1, description="Calibrated probability")
     risk_level: RiskLevel

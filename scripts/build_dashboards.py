@@ -428,6 +428,19 @@ def model_board() -> Board:
                 "Value #A": "features drifted", "Value #B": "largest feature PSI", "Value #C": "score PSI",
                 "Value #D": "REVIEW share change"}}},
             {"id": "sortBy", "options": {"fields": {}, "sort": [{"field": "window_start_day"}]}}])
+    b.row("Phase 8 / Release safety")
+    b.ts("Configured canary traffic (last request)", [
+        ("riskstream_rollout_percent", "{{dataset}} {{instance}}")], unit="percent", max_=100, soft_max=100)
+    b.ts("Paired decisions per second", [
+        ("sum by (dataset,side,decision) (rate(riskstream_rollout_samples_total[5m]))",
+         "{{dataset}} {{side}} {{decision}}")], unit="ops", soft_max=1)
+    b.ts("Candidate mean inference time", [
+        ("sum by (dataset) (rate(riskstream_rollout_inference_seconds_sum[5m])) / "
+         "(sum by (dataset) (rate(riskstream_rollout_inference_seconds_count[5m])) > 0)", "{{dataset}}")],
+         unit="s", soft_max=0.1)
+    b.ts("Observer failures and automatic rollback totals", [
+        ("riskstream_rollout_failures_total", "{{dataset}} failure {{reason}}"),
+        ("riskstream_rollout_rollbacks_total", "{{dataset}} rollback {{reason}}")], soft_max=1)
     return b
 
 

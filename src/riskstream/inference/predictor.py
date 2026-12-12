@@ -96,6 +96,7 @@ class ScoreResult:
     inference_ms: float
     total_ms: float
     feature_source: str = "postgres"
+    role: str = "champion"
 
 
 @dataclass
@@ -109,6 +110,7 @@ class ScoringService:
                  cfg: AppConfig, instance_id: str, features: FeatureProvider | None = None) -> None:
         self.sessions, self.model, self.registry = sessions, model, registry
         self.cfg, self.instance_id = cfg, instance_id
+        self.rollout = None
         self.windows = registry.config.windows
         self.features = features or FeatureProvider(self.windows, "postgres")
 
@@ -120,7 +122,7 @@ class ScoringService:
             pred.transaction_id, pred.fraud_probability, pred.risk_level, pred.decision, pred.model_version,
             pred.policy_version, pred.feature_version, utc(pred.scored_at), True,
             pred.feature_latency_ms, pred.inference_latency_ms, (time.perf_counter() - start) * 1000,
-            pred.feature_source,
+            pred.feature_source, pred.role,
         )
 
     def _existing(self, session: Session, transaction_id: str, digest: str, start: float) -> ScoreResult | None:
@@ -159,6 +161,10 @@ class ScoringService:
             features = features_from_primitives(txn, prims, self.model.feature_names, self.windows)
             t2 = time.perf_counter()
             probability, decision = self.model.score_one(features)
+            model, attempt = self.model, None
+            if self.rollout:
+                model, probability, decision, attempt = self.rollout.choose(
+                    session, req.transaction_id, features, req.amount, probability, decision)
             t3 = time.perf_counter()
             metrics.SCORE_STAGE.labels("history_query").observe(t_hist - t1)
             metrics.SCORE_STAGE.labels("feature_derivation").observe(t2 - t_hist)
@@ -168,7 +174,7 @@ class ScoringService:
             t4 = time.perf_counter()
             try:
                 self._persist(session, req, digest, step, probability, decision, features, feature_ms,
-                              inference_ms, scored_at, source.source, source.fallback_reason)
+                              inference_ms, scored_at, model, attempt, source.source, source.fallback_reason)
             except IntegrityError:
                 # A concurrent request with the same transaction_id committed first.
                 session.rollback()
@@ -178,21 +184,24 @@ class ScoringService:
                 raise
             metrics.SCORE_STAGE.labels("persist").observe(time.perf_counter() - t4)
 
-        metrics.DECISIONS.labels(decision.decision, self.model.model_version).inc()
-        metrics.FRAUD_PROBABILITY.labels(self.model.model_version).observe(probability)
+        if self.rollout:
+            self.rollout.submit(attempt)
+        metrics.DECISIONS.labels(decision.decision, model.model_version).inc()
+        metrics.FRAUD_PROBABILITY.labels(model.model_version).observe(probability)
         total_ms = (time.perf_counter() - start) * 1000
         logger.info("scored %s -> %s", req.transaction_id, decision.decision,
                     extra={"event": "transaction_scored", "transaction_id": req.transaction_id,
-                           "decision": decision.decision, "model_version": self.model.model_version,
+                           "decision": decision.decision, "model_version": model.model_version,
                            "feature_source": source.source, "fallback_reason": source.fallback_reason,
                            "feature_ms": round(feature_ms, 2), "inference_ms": round(inference_ms, 2)})
         return ScoreResult(req.transaction_id, probability, decision.risk_level, decision.decision,
-                           self.model.model_version, self.model.policy.policy_version, self.model.feature_version,
-                           scored_at, False, feature_ms, inference_ms, total_ms, source.source)
+                           model.model_version, model.policy.policy_version, model.feature_version,
+                           scored_at, False, feature_ms, inference_ms, total_ms, source.source,
+                           "canary" if attempt and attempt.served else "champion")
 
     def _persist(self, session: Session, req: ScoreRequest, digest: str, step: int, probability: float,
                  decision, features: dict[str, float], feature_ms: float, inference_ms: float,
-                 scored_at: datetime, feature_source: str = "postgres",
+                 scored_at: datetime, model: LoadedModel, attempt, feature_source: str = "postgres",
                  fallback_reason: str | None = None) -> None:
         """Transaction + prediction + outbox event in one database transaction."""
         session.add(TransactionRow(
@@ -203,21 +212,24 @@ class ScoringService:
         ))
         session.flush()  # transaction row first: predictions has a foreign key to it
         session.add(PredictionRow(
-            transaction_id=req.transaction_id, role="champion", model_version=self.model.model_version,
-            policy_version=self.model.policy.policy_version, feature_version=self.model.feature_version,
+            transaction_id=req.transaction_id, role="canary" if attempt and attempt.served else "champion", model_version=model.model_version,
+            policy_version=model.policy.policy_version, feature_version=model.feature_version,
             fraud_probability=probability, risk_level=decision.risk_level, decision=decision.decision,
             features=_json_safe(features), feature_latency_ms=feature_ms, inference_latency_ms=inference_ms,
             instance_id=self.instance_id, scored_at=scored_at, feature_source=feature_source,
             feature_fallback_reason=fallback_reason,
         ))
         add_outbox_event(session, TOPIC_SCORED, req.dest_account_id, {
+            "role": "canary" if attempt and attempt.served else "champion",
             "transaction_id": req.transaction_id, "event_time": req.timestamp.astimezone(UTC).isoformat(),
             "step": step, "type": req.type, "amount": req.amount, "orig_account_id": req.orig_account_id,
             "dest_account_id": req.dest_account_id, "dest_type": req.dest_type,
             "fraud_probability": probability, "decision": decision.decision,
-            "model_version": self.model.model_version, "policy_version": self.model.policy.policy_version,
+            "model_version": model.model_version, "policy_version": model.policy.policy_version,
             "scored_at": scored_at.isoformat(),
         })
+        if attempt and not attempt.shadow:
+            self.rollout.save(session, attempt)
         session.commit()
 
     # ------------------------------------------------------------------ labels

@@ -65,3 +65,11 @@ REVIEW_QUEUE_LIMIT = Gauge("riskstream_review_queue_limit_ratio",
                            "absent when the policy states none", ["policy_version"])
 MODEL_INFO = Gauge("riskstream_model_info", "Loaded model and policy versions (value is always 1)",
                    ["model_version", "policy_version", "feature_version"])
+
+
+ROLLOUT_PERCENT = Gauge("riskstream_rollout_percent", "Configured canary share", ["dataset"])
+ROLLOUT_SAMPLES = Counter("riskstream_rollout_samples_total", "Paired decisions", ["dataset", "side", "decision"])
+ROLLOUT_FAILURES = Counter("riskstream_rollout_failures_total", "Candidate or observer failure", ["dataset", "reason"])
+ROLLOUT_ROLLBACKS = Counter("riskstream_rollout_rollbacks_total", "Automatic reversions", ["dataset", "reason"])
+ROLLOUT_LATENCY = Histogram("riskstream_rollout_inference_seconds", "Candidate inference", ["dataset"],
+                            buckets=LATENCY_BUCKETS)

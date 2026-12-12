@@ -65,6 +65,8 @@ def report(session: Session, scenario: str, model_version: str | None, policy_ve
     for key in clock.score_ids:
         row = rows[key]
         result = row.result
+        if result.get("role", "champion") != role:
+            continue
         model, policy = result["model_version"], result["policy_version"]
         if model_version is not None and model != model_version:
             continue

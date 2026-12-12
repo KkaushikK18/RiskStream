@@ -49,8 +49,8 @@ The opt-in [integration test](../tests/integration/test_ieee_pipeline.py) needs 
 champion artifacts, a **disposable** `RISKSTREAM_TEST_DATABASE_URL` (the fixture recreates
 tables), `RISKSTREAM_TEST_REDIS_URL` on test DB 15, `RISKSTREAM_TEST_KAFKA` and
 `RISKSTREAM_TEST_IEEE=1`. Run `python -m pytest tests/integration/test_ieee_pipeline.py -q`.
-It uses temporary topics and a loopback Uvicorn server. The 1,024-payment run also checks
-[scenario monitoring](api.md#ieee-cis-scenario-monitoring) against the offline evaluation.
+It uses temporary topics and a loopback Uvicorn server. Two 1,024-payment windows check
+[scenario monitoring](api.md#ieee-cis-scenario-monitoring) against the offline evaluation. See the [validation runner](phase_7_5_10.md).
 
 ## PaySim streaming
 

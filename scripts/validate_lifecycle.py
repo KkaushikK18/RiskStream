@@ -1,0 +1,59 @@
+"""Run the Phase 7.5 exit checks against the local Compose services."""
+
+import argparse
+import os
+import subprocess
+import sys
+from uuid import uuid4
+from xml.etree import ElementTree
+
+from sqlalchemy.engine import make_url
+
+from riskstream.config import PROJECT_ROOT, Settings
+
+CHECKS = [
+    "tests/integration/test_ieee_pipeline.py",
+    "tests/integration/test_postgres.py",
+    "tests/integration/test_kafka_pipeline.py",
+    "tests/integration/test_online_store_redis.py",
+    "tests/api/test_feature_source.py",
+    "tests/feature_parity",
+]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", action="store_true", help="Run the Phase 8 release checks instead")
+    args = parser.parse_args()
+    checks = ["tests/api/test_release.py", "tests/integration/test_release.py"] if args.release else CHECKS
+    settings = Settings()
+    if not settings.admin_database_url or not settings.redis_url:
+        raise SystemExit("Set the local migration database and Redis URLs in .env first")
+    name = "riskstream_validation_" + uuid4().hex
+    folder = PROJECT_ROOT / "reports" / ("phase_8" if args.release else "phase_7_5_10") / name
+    folder.mkdir(parents=True)
+    db = make_url(settings.admin_database_url).set(host="127.0.0.1", port=5433, database=name)
+    redis = make_url(settings.redis_url).set(host="127.0.0.1", port=6379, database="15")
+    env = dict(os.environ, RISKSTREAM_TEST_DATABASE_URL=db.render_as_string(hide_password=False),
+               RISKSTREAM_TEST_REDIS_URL=redis.render_as_string(hide_password=False),
+               RISKSTREAM_TEST_KAFKA="127.0.0.1:19092", RISKSTREAM_TEST_IEEE="1",
+               RISKSTREAM_VALIDATION_DIR=str(folder), PYTEST_ADDOPTS="")
+    compose = ["docker", "compose", "exec", "-T", "postgres"]
+    subprocess.run([*compose, "createdb", "-U", "postgres", "-O", "riskstream_owner", name],
+                   cwd=PROJECT_ROOT, check=True)
+    try:
+        xml = folder / "checks.xml"
+        print(f"Writing validation evidence to {folder}", flush=True)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "--tb=short", f"--junitxml={xml}", *checks],
+                       cwd=PROJECT_ROOT, env=env, check=True)
+        if ElementTree.parse(xml).find(".//skipped") is not None:
+            raise SystemExit("Incomplete validation: one or more checks skipped")
+        for expected in (() if args.release else ("val-0.json", "test-10000.json")):
+            if not (folder / expected).is_file():
+                raise SystemExit(f"Missing evidence: {expected}")
+    finally:
+        subprocess.run([*compose, "dropdb", "-U", "postgres", name], cwd=PROJECT_ROOT, check=True)
+
+
+if __name__ == "__main__":
+    main()

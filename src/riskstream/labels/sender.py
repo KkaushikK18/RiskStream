@@ -40,7 +40,7 @@ def read_decisions(session: Session, from_step: int | None = None, to_step: int 
     """Champion decisions of API-scored payments: transaction_id, step, event_time, decision."""
     stmt = (select(TransactionRow.transaction_id, TransactionRow.step, TransactionRow.event_time, PredictionRow.decision)
             .join(PredictionRow, PredictionRow.transaction_id == TransactionRow.transaction_id)
-            .where(PredictionRow.role == "champion"))
+            .where(PredictionRow.role.in_(("champion", "canary"))))
     if from_step is not None:
         stmt = stmt.where(TransactionRow.step >= from_step)
     if to_step is not None:
