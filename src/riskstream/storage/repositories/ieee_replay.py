@@ -14,6 +14,10 @@ from riskstream.storage.models import IEEEReplayRow
 from riskstream.storage.repositories.events import TOPIC_IEEE_SCORED, add_outbox_event
 
 
+def event_key(scenario: str, transaction: str) -> str:
+    return hashlib.sha256(f"{scenario}/{transaction}".encode()).hexdigest()
+
+
 def fingerprint(fields: dict) -> str:
     canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(canonical.encode()).hexdigest()
@@ -44,7 +48,7 @@ def store(session: Session, *, fields: dict, features: dict, result: dict, diges
         return False
 
     # PaySim cleanup matches payload.transaction_id. Keep the IEEE source ID scoped separately.
-    key = hashlib.sha256(f"{scenario}/{transaction}".encode()).hexdigest()
+    key = event_key(scenario, transaction)
     add_outbox_event(session, TOPIC_IEEE_SCORED, key, {
         "dataset": "ieee_cis", "scenario_id": scenario, "source_transaction_id": transaction,
         "event_time_s": fields["event_time_s"], "amount": fields["amount"],

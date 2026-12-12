@@ -134,7 +134,7 @@ flowchart LR
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
-| 7.5 | Unified transaction lifecycle | in progress | [Persistent replay scoring](docs/api.md#ieee-cis-http-replay) complete, streaming next |
+| 7.5 | Unified transaction lifecycle | in progress | [Scenario streaming](docs/streaming.md#ieee-cis-scenario-replay) complete, tracing next |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
@@ -1231,7 +1231,15 @@ TestClient run against disposable PostgreSQL upgraded a database with a legacy P
 verified 128 real validation payments against the offline reference and fetched each detail.
 Six simultaneous identical calls yielded one 201 and five 200 responses. Reusing a payment
 in another scenario produced 129 scores and 129 outbox rows in total, with the legacy row intact.
-The temporary database was removed. Phase 7.5.6 connects replay producers, workers and broker delivery.
+The temporary database was removed.
+
+**7.5.6 complete.** [Scenario replay commands](docs/streaming.md#ieee-cis-scenario-replay) and
+[live test](tests/integration/test_ieee_pipeline.py). On 12 December 2026, 512 historical validation
+payments traversed isolated Redpanda topics, a scoring worker, a loopback Uvicorn API, disposable
+PostgreSQL and the outbox relay. All 208,384 stored feature values matched. All 512 consumed
+results matched offline probabilities within 1e-12 and decisions exactly. One additional
+duplicate reused the stored result and one malformed event reached the DLQ. The targeted
+streaming and API regression run passed 84 tests. Next is 7.5.7, lifecycle tracing.
 
 ## Phase 8: Safe model rollout
 

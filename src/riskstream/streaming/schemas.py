@@ -10,8 +10,10 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from riskstream.api.schemas.common import IDENTIFIER
+from riskstream.api.schemas.scoring import IEEEReplayRequest
 
 SCHEMA_VERSION = 1
+TOPIC_IEEE_INGESTED = "ieee_cis.ingested.v1"
 
 
 class EventBase(BaseModel):
@@ -40,6 +42,29 @@ class IngestedTransaction(EventBase):
         return self.model_dump(mode="json", include={
             "transaction_id", "timestamp", "type", "amount", "orig_account_id", "orig_balance_before",
             "dest_account_id", "dest_type"})
+
+
+class IEEEIngested(EventBase):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    event_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    payment: IEEEReplayRequest
+
+    def score_request(self) -> dict:
+        return self.payment.model_dump()
+
+
+class IEEEScored(EventBase):
+    dataset: Literal["ieee_cis"]
+    scenario_id: str = Field(pattern=IDENTIFIER)
+    source_transaction_id: str = Field(pattern=IDENTIFIER)
+    event_time_s: int = Field(ge=86400)
+    amount: float = Field(gt=0, allow_inf_nan=False)
+    fraud_probability: float = Field(ge=0, le=1)
+    decision: Literal["APPROVE", "REVIEW", "DECLINE"]
+    model_version: str
+    feature_version: str
+    policy_version: str
+    scored_at: AwareDatetime
 
 
 class ScoredTransaction(EventBase):

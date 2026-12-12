@@ -63,7 +63,7 @@ class Latency(StrictModel):
 
 class IEEEReplayRequest(StrictModel):
     # Preserve categorical strings exactly as encoded during training.
-    model_config = StrictModel.model_config | {"str_strip_whitespace": False, "strict": True}
+    model_config = StrictModel.model_config | {"str_strip_whitespace": False, "strict": True, "allow_inf_nan": False}
     scenario_id: str = Field(pattern=IDENTIFIER)
     transaction_id: str = Field(pattern=IDENTIFIER)
     fields: dict[str, int | float | str | None] = Field(

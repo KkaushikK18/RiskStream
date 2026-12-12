@@ -31,7 +31,13 @@ from riskstream.features.online_store import FeatureStoreError, FeatureStoreNotU
 from riskstream.logging_config import get_logger
 from riskstream.monitoring import stream_metrics as sm
 from riskstream.streaming.dead_letter import DeadLetterPublisher
-from riskstream.streaming.schemas import IngestedTransaction, InvalidEvent, ScoredTransaction, parse
+from riskstream.streaming.schemas import (
+    IEEEIngested,
+    IngestedTransaction,
+    InvalidEvent,
+    ScoredTransaction,
+    parse,
+)
 
 logger = get_logger(__name__)
 
@@ -108,6 +114,8 @@ class ScoringProcessor:
     by transaction_id (an identical retry returns the stored decision)."""
 
     name = "scoring-worker"
+    schema = IngestedTransaction
+    endpoint = "/v1/score"
     PERMANENT_STATUS = {400, 409, 413, 422}
 
     def __init__(self, client: httpx.Client, api_key: str) -> None:
@@ -115,11 +123,11 @@ class ScoringProcessor:
 
     def handle(self, msg: Any) -> str:
         try:
-            ev = parse(IngestedTransaction, msg.value())
+            ev = parse(self.schema, msg.value())
         except InvalidEvent as exc:
             raise PermanentError(str(exc)) from exc
         try:
-            r = self.client.post("/v1/score", json=ev.score_request(),
+            r = self.client.post(self.endpoint, json=ev.score_request(),
                                  headers=self.headers | {"X-Correlation-ID": ev.event_id[:64]})
         except httpx.HTTPError as exc:
             raise TransientError(f"API unreachable: {type(exc).__name__}") from exc
@@ -134,6 +142,12 @@ class ScoringProcessor:
 
     def heartbeat(self, state: str, lag: int | None) -> None:  # metrics only
         return None
+
+
+class IEEEScoringProcessor(ScoringProcessor):
+    name = "ieee-scoring-worker"
+    schema = IEEEIngested
+    endpoint = "/v1/ieee-cis/score"
 
 
 def _error_code(r: httpx.Response) -> str:
@@ -181,7 +195,7 @@ class ConsumerRunner:
                  stop: StopFlag | None = None, lag_fn: Callable[[], dict[int, int]] | None = None,
                  sleep: Callable[[float], None] | None = None, poll_timeout_s: float = 0.5) -> None:
         self.c, self.p, self.dlq, self.cfg = consumer, processor, dlq, cfg
-        self.stop = stop or StopFlag()
+        self.stop = stop if stop is not None else StopFlag()
         self.lag_fn = lag_fn
         self._sleep = sleep or (lambda s: self.stop.wait(s))
         self.poll_timeout_s = poll_timeout_s

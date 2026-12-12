@@ -3,7 +3,8 @@
 IEEE-CIS Fraud Detection (Vesta Corporation, Kaggle 2019) is real, anonymized
 e-commerce card data. Phase 7.5.5 adds [persistent HTTP scoring](api.md#ieee-cis-http-replay)
 of joined historical events to the offline modeling workflow. The replay producer supplies
-the anonymized Vesta attributes. Streaming and Redis currently serve PaySim.
+the anonymized Vesta attributes. [IEEE-CIS streaming](streaming.md#ieee-cis-scenario-replay)
+uses dedicated topics. PaySim continues to use Redis for online history.
 
 > IEEE-CIS is real but anonymized: column meanings are partly hidden, the costs in
 > `configs/thresholds.yaml` are assumptions, and results apply to this dataset only.

@@ -12,11 +12,14 @@ import polars as pl
 
 from riskstream.config import AppConfig, Settings, StreamingConfig, get_settings
 from riskstream.logging_config import get_logger
+from riskstream.storage.repositories.events import TOPIC_IEEE_SCORED
+from riskstream.streaming.schemas import TOPIC_IEEE_INGESTED
 
 logger = get_logger("riskstream.streaming.cli")
 
 FEATURE_GROUP = "riskstream-feature-updater"
 SCORING_GROUP = "riskstream-scoring-worker"
+IEEE_GROUP = "riskstream-ieee-scoring-worker"
 
 
 def _need(value: str | None, name: str) -> str:
@@ -42,11 +45,10 @@ def _metrics(port: int | None) -> None:
 
 
 def cmd_topics_create(args: argparse.Namespace) -> int:
-    from riskstream.storage.repositories.events import TOPIC_IEEE_SCORED
     from riskstream.streaming.kafka import ensure_topics
 
     print(json.dumps(ensure_topics(_need(get_settings().kafka_bootstrap_servers, "KAFKA_BOOTSTRAP_SERVERS"),
-                                   StreamingConfig.load(), extra_topics=(TOPIC_IEEE_SCORED,)), indent=2))
+                                   StreamingConfig.load(), extra_topics=(TOPIC_IEEE_INGESTED, TOPIC_IEEE_SCORED)), indent=2))
     return 0
 
 
@@ -141,17 +143,37 @@ def cmd_run_feature_consumer(args: argparse.Namespace) -> int:
 def cmd_run_scoring_worker(args: argparse.Namespace) -> int:
     import httpx
 
-    from riskstream.streaming.consumers import ScoringProcessor
+    from riskstream.streaming.consumers import IEEEScoringProcessor, ScoringProcessor
 
     settings, cfg = get_settings(), StreamingConfig.load()
     _metrics(args.metrics_port)
     client = httpx.Client(base_url=settings.api_base_url, timeout=httpx.Timeout(10.0, connect=2.0))
-    runner = _runner(ScoringProcessor(client, _need(settings.worker_api_key, "WORKER_API_KEY")), args.group,
-                     cfg.topic_ingested, settings, cfg, f"scoring-worker-{settings.instance_id}")
+    ieee = args.dataset == "ieee_cis"
+    processor = IEEEScoringProcessor if ieee else ScoringProcessor
+    group = args.group or (IEEE_GROUP if ieee else SCORING_GROUP)
+    topic = TOPIC_IEEE_INGESTED if ieee else cfg.topic_ingested
     try:
+        runner = _runner(processor(client, _need(settings.worker_api_key, "WORKER_API_KEY")), group,
+                         topic, settings, cfg, f"{processor.name}-{settings.instance_id}")
         print(json.dumps(runner.run(max_messages=args.max_messages, idle_exit_s=args.idle_exit)))
     finally:
         client.close()
+    return 0
+
+
+def cmd_ieee_replay(args: argparse.Namespace) -> int:
+    from riskstream.streaming.ieee_replay import payments, publish
+    from riskstream.streaming.kafka import producer
+
+    settings = get_settings()
+    broker = _need(settings.kafka_bootstrap_servers, "KAFKA_BOOTSTRAP_SERVERS")
+    prod = producer(broker, StreamingConfig.load(), f"ieee-replay-{settings.instance_id}")
+    rows = payments(args.scenario, args.split, args.offset, args.limit)
+    try:
+        report = publish(rows, prod, None if args.max_speed else args.rate)
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(json.dumps(dict(report, scenario=args.scenario, split=args.split, offset=args.offset)))
     return 0
 
 
@@ -213,7 +235,10 @@ def cmd_stream_status(args: argparse.Namespace) -> int:
         c = Consumer({"bootstrap.servers": bs, "group.id": "riskstream-status"})
         md = c.list_topics(timeout=10).topics
         out["topics"] = {}
-        for t in (cfg.topic_ingested, cfg.topic_scored, cfg.topic_labeled, cfg.topic_dlq):
+        if TOPIC_IEEE_INGESTED in md:
+            out["lag"]["ieee_scoring_worker"] = group_lag(bs, IEEE_GROUP, TOPIC_IEEE_INGESTED)["total_lag"]
+        for t in (cfg.topic_ingested, cfg.topic_scored, cfg.topic_labeled, cfg.topic_dlq,
+                  TOPIC_IEEE_INGESTED, TOPIC_IEEE_SCORED):
             if t in md:
                 out["topics"][t] = sum(c.get_watermark_offsets(TopicPartition(t, p), timeout=10)[1]
                                        for p in md[t].partitions)
@@ -397,13 +422,25 @@ def register(sub: Any) -> None:
     ):
         p = sub.add_parser(name, help=help_)
         p.add_argument("--metrics-port", type=int)
-        p.add_argument("--group", default=group)
+        p.add_argument("--group", default=group if name == "run-feature-consumer" else None)
+        if name == "run-scoring-worker":
+            p.add_argument("--dataset", choices=["paysim", "ieee_cis"], default="paysim")
         p.add_argument("--max-messages", type=int)
         p.add_argument("--idle-exit", type=float, help="Exit after this many idle seconds")
         if name == "run-feature-consumer":
             p.add_argument("--exit-on-store-lost", action="store_true",
                            help="Exit (code 3) when the store is wiped, so a supervisor re-bootstraps and restarts")
         p.set_defaults(func=func)
+
+    p = sub.add_parser("replay-ieee", help="Publish a scenario from an IEEE-CIS historical split")
+    p.add_argument("--scenario", required=True)
+    p.add_argument("--split", choices=["val", "test"], default="val")
+    p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--limit", type=int, default=100)
+    pace = p.add_mutually_exclusive_group()
+    pace.add_argument("--rate", type=float, default=10.0, help="Events per second (default 10)")
+    pace.add_argument("--max-speed", action="store_true")
+    p.set_defaults(func=cmd_ieee_replay)
 
     p = sub.add_parser("replay", help="Publish dataset transactions to transactions.ingested")
     p.add_argument("--dataset", default="paysim", choices=["paysim", "synthetic"])

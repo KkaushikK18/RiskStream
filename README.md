@@ -7,8 +7,8 @@ streaming, monitoring, retraining and safe deployment.
 
 **Status:** Phases 0–7 are implemented locally. Phase 7.5 adds IEEE-CIS historical
 replay support incrementally. The API can now [load and inspect both models](docs/api.md#dataset-model-runtimes-phase-752).
-Both datasets support HTTP scoring and persistent history. IEEE-CIS replay is scoped by scenario.
-PaySim also supports end-to-end streaming.
+Both datasets support HTTP scoring, persistent history and streaming.
+[IEEE-CIS replay](docs/streaming.md#ieee-cis-scenario-replay) is scoped by scenario.
 See the [local environment](docs/local_environment.md) and [roadmap](#roadmap).
 
 > Data note: PaySim is a simulation of mobile-money transactions, and the
@@ -343,7 +343,7 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 5 | Docker Compose environment: app image, API + workers as containers, MLflow, Prometheus, Grafana | done ([docs/local_environment.md](docs/local_environment.md)) |
 | 6 | Prometheus rules and alerts, Redis/PostgreSQL exporters, Grafana dashboards, runbooks | done ([docs/monitoring.md](docs/monitoring.md)) |
 | 7 | drift, delayed labels, retraining with Prefect, champion/challenger | done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
-| 7.5 | IEEE-CIS replay and transaction lifecycle | persistence complete, streaming next |
+| 7.5 | IEEE-CIS replay and transaction lifecycle | streaming complete, lifecycle tracing next |
 | 8 | shadow and canary deployment, rollback | pending |
 | 9 | load testing, scaling, failure injection | pending |
 | 10 | cloud-ready, not cloud-deployed: Terraform checked with `terraform validate` (no credentials), cost estimate, architecture diagram, deploy/destroy runbook; `apply` is never run | pending |

@@ -1,5 +1,58 @@
 # Streaming and online features (Phase 4)
 
+## IEEE-CIS scenario replay
+
+Run from the project root with the virtual environment activated. Start PostgreSQL and Redpanda
+and configure the [IEEE model paths](api.md#dataset-model-runtimes-phase-752), database URLs,
+broker address and a scorer key matching `WORKER_API_KEY`. The host producer reads canonical
+split files and the matching saved feature selection. Use the same feature build as the API.
+
+```powershell
+python -m riskstream.cli db-upgrade
+python -m riskstream.cli topics-create
+```
+
+Start these long-running processes in separate terminals. Use a single relay for both datasets.
+
+```powershell
+python -m riskstream.cli serve
+python -m riskstream.cli run-scoring-worker --dataset ieee_cis
+python -m riskstream.cli run-relay
+```
+
+Check that `GET /health/models/ieee_cis` reports loaded. In a fourth terminal run:
+
+```powershell
+python -m riskstream.cli replay-ieee --scenario demo --split val --offset 0 --limit 512 --rate 10
+python -m riskstream.cli stream-status
+```
+
+The default is 100 validation payments at 10 events/s. Offset counts rows from zero in the
+selected chronological split. Use `--max-speed` in place of `--rate` to remove pacing.
+The optional test split is for reporting only. Input is read in bounded batches, with
+the label excluded. The publisher reports broker acknowledgements. Check the scenario's
+[stored history](api.md#ieee-cis-http-replay), consumer lag, outbox and DLQ to confirm scoring.
+
+| Stage | Contract |
+|---|---|
+| Ingestion | `ieee_cis.ingested.v1` carries a version, event ID and nested payment containing scenario ID, transaction ID and fields. |
+| Scoring | Group `riskstream-ieee-scoring-worker` calls `POST /v1/ieee-cis/score`. The ordinary scoring worker defaults to PaySim. |
+| Output | The relay publishes `ieee_cis.scored.v1` with the scenario, source transaction ID, decision, probability and versions. |
+| Failures | Invalid events and permanent HTTP rejections go to the shared DLQ. Temporary failures use the existing retry and offset rules. |
+
+Both topics use the same key derived from the scenario and source transaction ID. This keeps
+retries on the same partition. Different payments can finish out of order. Restarting the same
+range with the same scenario returns stored decisions and does not create another outbox event.
+Use a new scenario to rescore. Redis history and PaySim hour barriers are specific to PaySim.
+
+The opt-in [integration test](../tests/integration/test_ieee_pipeline.py) needs the local
+champion artifacts, a **disposable** `RISKSTREAM_TEST_DATABASE_URL` (the fixture recreates
+tables), `RISKSTREAM_TEST_REDIS_URL` on test DB 15, `RISKSTREAM_TEST_KAFKA` and
+`RISKSTREAM_TEST_IEEE=1`. Run `python -m pytest tests/integration/test_ieee_pipeline.py -q`.
+It uses temporary topics and a loopback Uvicorn server.
+
+## PaySim streaming
+
 ```mermaid
 flowchart LR
     RP[replay / producers] -->|transactions.ingested| SW[scoring worker]
