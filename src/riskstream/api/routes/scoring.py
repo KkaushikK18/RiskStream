@@ -69,9 +69,11 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
             trace.save(session, retry=True)
             return stored
 
-    result, features = _predict_ieee(req, ieee_runtime(request), trace)
+    runtime = ieee_runtime(request)
+    result, features = _predict_ieee(req, runtime, trace)
     with sessions.begin() as session:
         inserted = ieee_replay.store(session, fields=req.fields, features=features,
+                                     review_limit=runtime.model.policy.review_queue_limit,
                                      result=result.model_dump(mode="json"), digest=digest, actor=principal.name)
         if not inserted:
             previous = ieee_replay.lookup(session, req.scenario_id, req.transaction_id)

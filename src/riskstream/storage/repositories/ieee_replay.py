@@ -34,7 +34,8 @@ def history(session: Session, scenario: str, before: int | None, limit: int):
     return session.execute(query.order_by(IEEEReplayRow.id.desc()).limit(limit)).all()
 
 
-def store(session: Session, *, fields: dict, features: dict, result: dict, digest: str, actor: str) -> bool:
+def store(session: Session, *, fields: dict, features: dict, result: dict, digest: str, actor: str,
+          review_limit: float | None = None) -> bool:
     scenario = result["scenario_id"]
     transaction = result["transaction_id"]
     insert = sqlite_insert if session.get_bind().dialect.name == "sqlite" else pg_insert
@@ -42,7 +43,7 @@ def store(session: Session, *, fields: dict, features: dict, result: dict, diges
         scenario_id=scenario, transaction_id=transaction, amount=Decimal(str(fields["amount"])),
         event_time_s=fields["event_time_s"], request_sha256=digest, submitted_by=actor,
         fields=fields, features={k: v if math.isfinite(v) else None for k, v in features.items()},
-        result=result,
+        result=result, review_limit=review_limit,
     ).on_conflict_do_nothing(index_elements=["scenario_id", "transaction_id"]).returning(IEEEReplayRow.id)
     if session.scalar(statement) is None:
         return False

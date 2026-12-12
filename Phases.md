@@ -1250,7 +1250,13 @@ Migration 0005 separates simulation time and observed outcomes from immutable pr
 The scenario clock verifies the complete canonical replay range before releasing labels.
 On 13 December 2026 the 512-payment replay exercised an incomplete range, initial release,
 90 simulated days, an identical retry and rejection of a backwards jump.
-Next is 7.5.9, monitoring the replay using observations available at simulation time.
+
+**7.5.9 complete.** [Scenario monitoring](docs/api.md#ieee-cis-scenario-monitoring) reads
+clock-verified PostgreSQL decisions and released observations. Migration 0006 records
+ordered cohort membership and the scoring policy's review limit. The 1,024-payment
+validation replay checked disjoint drift windows, label coverage, 720-hour maturity,
+observed metrics and cost against the offline calculation after 90 simulated days.
+Retraining remains offline. Next is 7.5.10, end-to-end validation.
 
 ## Phase 8: Safe model rollout
 

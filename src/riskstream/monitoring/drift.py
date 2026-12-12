@@ -85,7 +85,8 @@ def ks_statistic(ref: np.ndarray, cur: np.ndarray) -> float | None:
     b, _ = _clean(cur)
     if a.size == 0 or b.size == 0:
         return None
-    return float(ks_2samp(a, b).statistic)
+    # Only the empirical distance is reported. Skip exact p-value computation for tied data.
+    return float(ks_2samp(a, b, method="asymp").statistic)
 
 
 def status(value: float | None) -> str:

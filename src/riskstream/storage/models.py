@@ -97,6 +97,7 @@ class IEEEReplayRow(Base):
     event_time_s: Mapped[int] = mapped_column(BigInteger)
     amount: Mapped[Decimal] = mapped_column(Numeric())
     request_sha256: Mapped[str] = mapped_column(String(64))
+    review_limit: Mapped[float | None] = mapped_column(Float, nullable=True)
     fields: Mapped[dict[str, Any]] = mapped_column(JSONType)
     features: Mapped[dict[str, Any]] = mapped_column(JSONType)
     result: Mapped[dict[str, Any]] = mapped_column(JSONType)
@@ -253,6 +254,7 @@ class IEEEClockRow(Base):
     split: Mapped[str] = mapped_column(String(4))
     start_offset: Mapped[int] = mapped_column(Integer)
     scored_count: Mapped[int] = mapped_column(Integer)
+    score_ids: Mapped[list[int] | None] = mapped_column(JSONType, nullable=True)
     epoch: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

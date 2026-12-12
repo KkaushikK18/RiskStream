@@ -163,3 +163,17 @@ def model_info(request: Request, _: Principal = Depends(require_role("reader")),
         decline_threshold=m.policy.decline_threshold, trained_on_dataset=meta["dataset"],
         is_synthetic_training_data=bool(meta.get("is_synthetic_data", False)), mlflow_run_id=meta.get("mlflow_run_id"),
     )
+
+
+@router.get("/ieee-cis/scenarios/{scenario_id}/monitoring", responses={**ERRORS, 409: {"model": ErrorResponse}})
+def ieee_monitoring(request: Request, scenario_id: str = Path(pattern=IDENTIFIER),
+                    model_version: str | None = Query(None, min_length=1, max_length=256),
+                    policy_version: str | None = Query(None, min_length=1, max_length=256),
+                    transaction_id: str | None = Query(None, pattern=IDENTIFIER),
+                    role: Literal["champion"] = "champion",
+                    _: Principal = Depends(require_role("reader"))) -> dict:
+    """Observed performance and drift for one clock-verified scoring cohort."""
+    from riskstream.monitoring.ieee_live import report
+
+    with session_scope(_sessions(request)) as session:
+        return report(session, scenario_id, model_version, policy_version, transaction_id, role)

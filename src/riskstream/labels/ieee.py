@@ -83,6 +83,10 @@ def advance(session: Session, scenario: str, batch: Advance, actor: str, epoch: 
         raise AppError(409, "scenario_conflict", "Scenario split, offset and epoch are fixed")
     if target < utc(clock.as_of) or batch.count < clock.scored_count:
         raise AppError(409, "clock_regression", "Scenario time and scored range cannot move backwards")
+    ids = [index[tid].id for tid in source["transaction_id"]]
+    if clock.score_ids is not None and ids[:clock.scored_count] != clock.score_ids:
+        raise AppError(409, "scenario_conflict", "Previously verified payment range changed")
+    clock.score_ids = ids
     if target == utc(clock.as_of) and batch.count == clock.scored_count:
         return snapshot(session, clock)
 

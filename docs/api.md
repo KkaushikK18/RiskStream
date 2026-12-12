@@ -307,3 +307,35 @@ For example, after the first 512 validation payments in scenario demo, send
 
 Clock changes, observed outcomes and audit records commit together. This is a manually
 advanced historical simulation. Scoring and broker delivery do not advance time.
+
+## IEEE-CIS scenario monitoring
+
+Run migration 0006. For a clock created before this migration, repeat its last successful
+POST once to verify and save membership. Use a reader key for
+`GET /v1/ieee-cis/scenarios/demo/monitoring`. Refresh after a clock advance or extension.
+
+- A report covers only the clock's ordered payment IDs. A scored payment outside that
+  range stays out, including a payment sharing the same timestamp. The endpoint reads
+  PostgreSQL without loading historical truth, recomputing predictions or reading the model.
+- Pass `?transaction_id=ieee_1` to open the entire cohort containing a transaction.
+  Optional filters are `model_version`, `policy_version` and `role=champion` (the only
+  IEEE scoring role today). Mixed model, policy or feature versions require selection
+  (409). Missing clock, payment or cohort returns 404.
+- `labels` counts released observations, including early reviews. `overall.decisions`
+  and review share include all payments. Review limits come from scoring time and are
+  null if missing or inconsistent. A missing label is not a confirmed negative.
+- `overall.observed` and `weeks` use the offline observed convention after 720 hours.
+  Precision is known reviewed fraud divided by reviews. Recall is known reviewed fraud
+  divided by known reviewed plus approved fraud. Declines have unknown outcomes.
+  Expected cost uses configured approved fraud loss, review leakage and review expense.
+  False decline cost is unknown. Overall metrics need one mature payment, weekly metrics
+  need 200. Zero denominators give null. Calibration uses known fraud among mature
+  non-declines. Selective labels can bias these estimates.
+- For drift, replay at least 1,000 payments of a single version. Compare the first 500
+  and latest 500 in canonical order. PSI and KS measure changes in feature and score
+  distributions. The report includes decision mix and up to 15 leading features.
+  Below 1,000, drift is unevaluated. A drifted feature or score sets
+  `retraining.investigate_drift` as a review prompt only. Training remains offline.
+- For a demo, replay 1,024 validation payments, set count to 1024 with elapsed_s 0,
+  then repeat with elapsed_s 7776000. Compare labels and matured performance.
+  Advancing time alone should leave the decision mix and input drift unchanged.

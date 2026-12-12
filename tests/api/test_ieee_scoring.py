@@ -137,7 +137,7 @@ def test_scenario_clock(client, replay, monkeypatch):
     import polars as pl
 
     from riskstream.labels import ieee
-    from riskstream.storage.models import IEEEOutcomeRow
+    from riskstream.storage.models import IEEEClockRow, IEEEOutcomeRow
 
     runtime, payload = replay
     client.app.state.runtimes["ieee_cis"] = runtime
@@ -154,6 +154,9 @@ def test_scenario_clock(client, replay, monkeypatch):
     start = client.post(clock, json=batch, headers=writer)
     assert start.status_code == 200, start.text
     assert start.json()["observed"] == 0
+    early = client.get(clock.replace("/clock", "/monitoring"), headers=auth()).json()
+    assert early["labels"]["released"] == early["overall"]["matured"] == 0
+    assert early["overall"]["observed"]["precision"] is None
     assert client.get(clock, headers=auth("reader")).json() == start.json()
     assert client.get(clock.replace("demo", "other"), headers=auth()).status_code == 404
     assert "is_fraud" not in client.get(url, headers=auth()).text
@@ -170,5 +173,25 @@ def test_scenario_clock(client, replay, monkeypatch):
     assert client.post(clock, json=later, headers=writer).status_code == 200
     assert client.post(clock, json=batch, headers=writer).status_code == 409
     assert client.get(url, headers=auth()).json() == trace
+    monitor = clock.replace("/clock", "/monitoring")
+    assert client.get(monitor, headers=writer).status_code == 403
+    assert client.get(monitor + "?role=shadow", headers=auth()).status_code == 422
+    assert client.get(monitor + "?policy_version=missing", headers=auth()).status_code == 404
+    assert client.get(monitor + "?model_version=missing", headers=auth()).status_code == 404
+    assert client.get(monitor.replace("demo", "other"), headers=auth()).status_code == 404
+    report = client.get(monitor + "?transaction_id=ieee_1", headers=auth("reader")).json()
+    assert report["overall"]["confirmed_legitimate_reviews"] == 1
+    assert report["overall"]["matured"] == report["labels"]["released"] == 1
+    assert report["drift"]["evaluated"] is False
+    assert report["retraining"]["investigate_drift"] is None
+    extra = payload | {"transaction_id": "extra"}
+    assert client.post(SCORE, json=extra, headers=auth()).status_code == 201
+    assert client.get(monitor + "?transaction_id=extra", headers=auth()).status_code == 404
+    assert report == client.get(monitor, headers=auth()).json()
+    with client.app.state.sessions.begin() as session:
+        session.get(IEEEClockRow, "demo").score_ids = None
+    assert client.get(monitor, headers=auth()).status_code == 409
+    assert client.post(clock, json=later, headers=writer).status_code == 200
+    assert report == client.get(monitor, headers=auth()).json()
     canonical["amount"] += 1
     assert client.post(clock, json=later, headers=writer).status_code == 409

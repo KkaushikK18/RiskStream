@@ -68,7 +68,7 @@ def test_ieee_round_trip(live_api, broker_env, postgres_engine):  # noqa: F811
     cfg, _, tag = broker_env
     client, key, model = live_api
     assert model is not None
-    count = 512
+    count = 1024
     prod = producer(KAFKA, cfg, "ieee-probe")
     report = publish(payments(tag, "val", 0, count), prod, None, cfg.topic_ingested)
     assert report["acknowledged"] == count
@@ -81,7 +81,7 @@ def test_ieee_round_trip(live_api, broker_env, postgres_engine):  # noqa: F811
     source.subscribe([cfg.topic_ingested])
     processor = IEEEScoringProcessor(client, key)
     runner = ConsumerRunner(source, processor, DeadLetterPublisher(prod, cfg.topic_dlq, processor.name, group), cfg)
-    timer = threading.Timer(120, runner.stop.set)
+    timer = threading.Timer(240, runner.stop.set)
     timer.start()
     try:
         counts = runner.run(max_messages=count + 2, idle_exit_s=15)
@@ -144,9 +144,44 @@ def test_ieee_round_trip(live_api, broker_env, postgres_engine):  # noqa: F811
     assert client.post(clock, json=batch | {"count": count + 1}, headers=headers).status_code == 409
     assert client.get(clock, headers=headers).status_code == 404
     start = client.post(clock, json=batch, headers=headers).raise_for_status().json()
+    monitor = clock.replace("/clock", "/monitoring")
+    early = client.get(monitor, headers=headers).raise_for_status().json()
+    assert early["labels"]["released"] == start["observed"]
+    assert early["overall"]["matured"] == 0
     mature = batch | {"elapsed_s": 90 * 86400}
     end = client.post(clock, json=mature, headers=headers).raise_for_status().json()
     assert end["observed"] > start["observed"]
     assert client.post(clock, json=mature, headers=headers).json() == end
     assert client.post(clock, json=batch, headers=headers).status_code == 409
     assert client.get(clock, headers=headers).json() == end
+
+    report = client.get(monitor, headers=headers).raise_for_status().json()
+    assert report["overall"]["matured"] == count
+    assert report["labels"]["released"] == end["observed"]
+    assert report["drift"]["evaluated"] and report["drift"] == early["drift"]
+    assert "oracle" not in str(report) and "is_fraud" not in str(report)
+    assert report["overall"]["decisions"]["REVIEW"] == sum(results[i].decision == "REVIEW" for i in ids)
+
+    # Rebuild the historical reference independently of the API and its outcome tables.
+    from datetime import datetime, timedelta
+
+    from riskstream.config import AppConfig
+    from riskstream.labels.process import LabelConfig, plan_labels
+    from riskstream.models.evaluation import CostMatrix
+    from riskstream.monitoring.performance import weekly_report
+    from riskstream.monitoring.performance_sources import ieee_event_time
+
+    epoch = AppConfig.load().simulation_epoch
+    offline = pl.read_parquet(features_dir() / "val.parquet", n_rows=count,
+                              columns=["transaction_id", "event_time_s", "amount", "is_fraud"]).with_columns(
+        ieee_event_time(pl.col("event_time_s"), epoch), pl.Series("probability", probabilities),
+        pl.Series("decision", [model.policy.decide(p).decision for p in probabilities]))
+    labels = plan_labels(offline, LabelConfig.load("ieee_cis"))
+    offline = offline.with_columns(labels["label_time"], labels["label_is_fraud"])
+    expected = weekly_report(offline, epoch=epoch, as_of=datetime.fromisoformat(end["as_of"]),
+                             maturity=timedelta(hours=720), cost_matrix=CostMatrix.from_config(dataset="ieee_cis"),
+                             review_limit=model.policy.review_queue_limit)
+    assert report["overall"]["observed"] == expected["overall"]["observed"]
+    assert report["overall"]["review_limit"] == expected["overall"]["review_limit"]
+    assert report["overall"]["review_share"] == expected["overall"]["review_share"]
+    assert report["labels"]["released"] == labels["label_time"].count()
