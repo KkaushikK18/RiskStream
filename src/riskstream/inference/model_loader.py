@@ -11,6 +11,7 @@ Rules:
 
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,8 +19,9 @@ from pathlib import Path
 import numpy as np
 
 from riskstream.config import resolve_path
+from riskstream.features.ieee_cis import IEEERegistry
 from riskstream.features.registry import FeatureRegistry
-from riskstream.inference.decision_policy import DecisionPolicy, PolicyError
+from riskstream.inference.decision_policy import Decision, DecisionPolicy, PolicyError
 from riskstream.models.artifacts import ModelBundle, load_bundle
 
 
@@ -69,16 +71,28 @@ class LoadedModel:
             raise ModelLoadError(f"model returned an invalid probability: {p}")
         return p
 
+    def score_one(self, features: dict[str, float]) -> tuple[float, Decision]:
+        """Apply this bundle's calibrator and its matching decision policy."""
+        probability = self.predict_one(features)
+        return probability, self.policy.decide(probability)
 
-def load_serving_model(bundle_path: Path | None, policy_path: Path | None, registry: FeatureRegistry,
+
+def load_serving_model(bundle_path: Path | None, policy_path: Path | None, registry: FeatureRegistry | IEEERegistry,
                        require_approved_policy: bool) -> LoadedModel:
     if bundle_path is None or policy_path is None:
         raise ModelLoadError("MODEL_BUNDLE_PATH and POLICY_PATH must both be set")
     bundle_path, policy_path = resolve_path(bundle_path), resolve_path(policy_path)
     try:
-        meta_probe = load_bundle(Path(bundle_path))
-        feature_set = meta_probe.metadata.get("feature_set", "full")
-        bundle = load_bundle(Path(bundle_path), registry.schema_hash(feature_set))
+        metadata = json.loads((bundle_path / "metadata.json").read_bytes())
+        feature_set = metadata.get("feature_set", "full")
+        bundle = load_bundle(bundle_path, registry.schema_hash(feature_set))
+        if bundle.feature_names != registry.names(feature_set):
+            raise ModelLoadError("Bundle feature order differs from registry")
+        if isinstance(registry, IEEERegistry):
+            if bundle.metadata["dataset"] != "ieee_cis" or feature_set != "no_behavior":
+                raise ModelLoadError("IEEE replay requires an ieee_cis no_behavior bundle")
+        elif bundle.metadata["dataset"] not in ("paysim", "synthetic"):
+            raise ModelLoadError("Expected PaySim-compatible training data")
     except Exception as exc:  # file missing, corrupt pickle, schema mismatch ...
         raise ModelLoadError(f"cannot load model bundle {bundle_path}: {exc}") from exc
     if bundle.metadata["feature_version"] != registry.version:

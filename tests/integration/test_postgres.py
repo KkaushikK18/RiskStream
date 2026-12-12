@@ -29,13 +29,43 @@ def pg_engine():
 
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
-        for t in ("audit_events", "outbox_events", "model_evaluations", "model_deployments", "labels",
+        for t in ("ieee_replay_scores", "audit_events", "outbox_events", "model_evaluations", "model_deployments", "labels",
                   "predictions", "transactions"):
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
     upgrade(URL)
     yield engine
     command.downgrade(alembic_config(URL), "base")
     engine.dispose()
+
+
+def test_ieee_concurrent_insert(pg_engine):
+    from decimal import Decimal
+
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from riskstream.storage.models import IEEEReplayRow, OutboxEventRow
+    from riskstream.storage.repositories import ieee_replay
+
+    fields = {"amount": 12.345678, "event_time_s": 86401}
+    result = dict(scenario_id="demo", transaction_id="source", model_version="m", policy_version="p",
+                  feature_version="f", fraud_probability=0.5, decision="REVIEW", scored_at="2026-01-01T00:00:00Z")
+    barrier = threading.Barrier(4)
+
+    def insert(_):
+        with Session(pg_engine) as session, session.begin():
+            barrier.wait(timeout=10)
+            return ieee_replay.store(session, fields=fields, features={"M1": float("nan")}, result=result,
+                                     digest=ieee_replay.fingerprint(fields), actor="test")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        assert sum(pool.map(insert, range(4))) == 1
+    with Session(pg_engine) as session:
+        row = session.scalars(select(IEEEReplayRow)).one()
+        assert row.amount == Decimal("12.345678") and row.features == {"M1": None}
+        event = session.scalars(select(OutboxEventRow)).one()
+        assert event.topic == "ieee_cis.scored.v1"
+        assert event.payload["source_transaction_id"] == "source"
 
 
 def test_schema_matches_models(pg_engine):

@@ -121,6 +121,9 @@ services:
       <<: *app-env
       INSTANCE_ID: api-1
       SERVICE_NAME: api
+      IEEE_MODEL_BUNDLE_PATH: ${IEEE_MODEL_BUNDLE_PATH:-}
+      IEEE_POLICY_PATH: ${IEEE_POLICY_PATH:-}
+      IEEE_FEATURES_PATH: ${IEEE_FEATURES_PATH:-}
       API_KEYS: ${API_KEYS}
     command: ["python", "-m", "riskstream.cli", "serve", "--host", "0.0.0.0", "--port", "8000"]
     ports: ["127.0.0.1:8000:8000"]

@@ -48,13 +48,15 @@ def all_topics(cfg: StreamingConfig) -> list[str]:
     return [cfg.topic_ingested, cfg.topic_scored, cfg.topic_labeled, cfg.topic_dlq]
 
 
-def ensure_topics(bootstrap: str, cfg: StreamingConfig, timeout_s: float = 20.0) -> dict[str, str]:
+def ensure_topics(bootstrap: str, cfg: StreamingConfig, timeout_s: float = 20.0, *,
+                  extra_topics: tuple[str, ...] = ()) -> dict[str, str]:
     admin = AdminClient({"bootstrap.servers": bootstrap})
     existing = set(admin.list_topics(timeout=timeout_s).topics)
+    topics = [*all_topics(cfg), *extra_topics]
     wanted = [NewTopic(t, num_partitions=cfg.partitions, replication_factor=cfg.replication_factor,
                        config={"retention.ms": str(cfg.retention_ms), "cleanup.policy": "delete"})
-              for t in all_topics(cfg) if t not in existing]
-    result = {t: "exists" for t in all_topics(cfg) if t in existing}
+              for t in topics if t not in existing]
+    result = {t: "exists" for t in topics if t in existing}
     if wanted:
         for topic, fut in admin.create_topics(wanted, operation_timeout=timeout_s).items():
             try:

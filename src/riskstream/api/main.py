@@ -32,8 +32,9 @@ from riskstream.config import AppConfig, Settings, StreamingConfig, get_settings
 from riskstream.features.online_store import RedisFeatureStore
 from riskstream.features.registry import get_registry
 from riskstream.inference.feature_source import FeatureProvider
-from riskstream.inference.model_loader import LoadedModel, ModelLoadError, load_serving_model
+from riskstream.inference.model_loader import LoadedModel
 from riskstream.inference.predictor import ScoringService
+from riskstream.inference.runtimes import load_runtimes
 from riskstream.logging_config import get_logger, setup_logging
 from riskstream.monitoring import metrics
 from riskstream.storage.database import DATABASE_ERRORS, create_db_engine, session_factory, session_scope
@@ -42,7 +43,7 @@ from riskstream.storage.repositories.deployments import record_loaded_model
 logger = get_logger("riskstream.api")
 
 DESCRIPTION = """
-Real-time fraud scoring for a **simulated** payment platform (PaySim-based).
+Real-time fraud scoring for PaySim payments and historical IEEE-CIS replay events.
 Decisions are a simulated policy, not real payment processing.
 
 Authenticate with an `X-API-Key` header. Roles: `scorer`, `reader`, `labeler`.
@@ -58,21 +59,17 @@ def _set_review_queue_limit(limit: float | None, policy_version: str) -> None:
         metrics.REVIEW_QUEUE_LIMIT.labels(policy_version).set(limit)
 
 
-def _load_model(app: FastAPI) -> None:
+def _load_models(app: FastAPI, injected: LoadedModel | None) -> None:
     state = app.state
-    try:
-        state.model = load_serving_model(state.settings.model_bundle_path, state.settings.policy_path,
-                                         state.registry, state.cfg.require_approved_policy)
-        state.model_error = None
-        metrics.MODEL_LOADED.set(1)
+    state.runtimes = load_runtimes(state.settings, state.registry, state.cfg.require_approved_policy, injected)
+    # The original scoring route and deployment records belong to PaySim.
+    primary = state.runtimes["paysim"]
+    state.model, state.model_error = primary.model, primary.error
+    metrics.MODEL_LOADED.set(int(state.model is not None))
+    if state.model is not None:
         metrics.MODEL_INFO.labels(state.model.model_version, state.model.policy.policy_version,
                                   state.model.feature_version).set(1)
         _set_review_queue_limit(state.model.policy.review_queue_limit, state.model.policy.policy_version)
-        logger.info("Loaded model %s with policy %s", state.model.model_version, state.model.policy.policy_version)
-    except ModelLoadError as exc:
-        state.model, state.model_error = None, str(exc)
-        metrics.MODEL_LOADED.set(0)
-        logger.error("Model not loaded: %s", exc)
 
 
 def _record_deployment(app: FastAPI) -> None:
@@ -129,8 +126,7 @@ def create_app(settings: Settings | None = None, cfg: AppConfig | None = None, *
             state.engine = create_db_engine(settings.database_url, cfg)
             state.owns_engine = True
         state.sessions = session_factory(state.engine) if state.engine is not None else None
-        if state.model is None:
-            await anyio.to_thread.run_sync(_load_model, app)
+        await anyio.to_thread.run_sync(_load_models, app, model)
         if state.model is not None and state.sessions is not None:
             await anyio.to_thread.run_sync(_record_deployment, app)
         _wire(app)

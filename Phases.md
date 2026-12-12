@@ -134,6 +134,7 @@ flowchart LR
 | 6 | Monitoring and alerting | **done** | 23 alerts with runbooks, 3 dashboards, 2 exporters |
 | Interlude | Second dataset, costs, queue capacity | **done** | IEEE-CIS test PR-AUC 0.556; sourced costs; review queue 2.79% of a 3% limit |
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
+| 7.5 | Unified transaction lifecycle | in progress | [Persistent replay scoring](docs/api.md#ieee-cis-http-replay) complete, streaming next |
 | 8 | Safe model rollout | planned | shadow, canary, rollback |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
@@ -1184,6 +1185,53 @@ features listed, a `model_evaluations` row (`passed: true or false`, with the nu
 alias `champion` moving only when the rule passes.
 
 ---
+
+## Phase 7.5: Unified transaction lifecycle
+
+**7.5.1 complete.** [Architecture and feature audit](docs/phase_7_5_1.md) and
+[reproducible probe](scripts/audit_ieee_serving.py). Historical IEEE-CIS events can supply the
+upstream fields needed to reproduce the champion's predictions in process. PaySim remains the
+working online path.
+The audit lists the remaining API, persistence, streaming, tracing, clock and monitoring checks.
+
+**7.5.2 complete.** The API can load both model and policy pairs, expose independent artifact
+status and inspect either model. Both use the same calibrated scoring and policy method.
+The [runtime configuration](docs/api.md#dataset-model-runtimes-phase-752) is opt-in for IEEE-CIS.
+Local FastAPI TestClient checks loaded both saved candidates (34 and 407 features), then verified
+isolation with a missing PaySim bundle path and a separately altered copy of the IEEE encoders.
+The shared scoring probe passed again.
+
+**7.5.3 complete** — [Online feature projection](src/riskstream/features/ieee_online.py) uses scalar
+lookups prepared at startup for the no_behavior model. The [tests](tests/feature_parity/test_ieee_online.py)
+compare this implementation with the offline Polars pipeline on generated splits. The
+[audit script](scripts/audit_ieee_serving.py) now checks the full local validation split in
+bounded chunks. It requires the same trusted IEEE artifacts as the original audit.
+
+On 12 December 2026, all 83,654 validation rows round-tripped through JSON. All 34,047,178
+feature values matched, including missing positions. Batch probability difference was zero
+and decisions matched (80,130 approve, 1,849 review, 1,675 decline). Ten individual score calls
+per decision also matched. Largest compact payload including ID was 4,960 bytes before scenario
+metadata. Transformation alone took 0.206 / 0.473 / 0.698 ms at p50 / p95 / p99 on the laptop.
+Peak process memory was 305.5 MB through runtime startup and 372.8 MB through the entire audit.
+138 targeted tests passed across feature parity, IEEE unit tests and API tests.
+
+**7.5.4 complete.** [Authenticated HTTP replay](docs/api.md#ieee-cis-http-replay) exposes
+field discovery and stateless scoring. On 12 December 2026 a local Uvicorn server scored
+the first 512 validation rows via one sequential HTTPX client. All probabilities matched
+the offline reference within 1e-12 and all decisions matched (491 approve, 12 review,
+9 decline). Client p50/p95/p99 were 7.20/10.23/12.16 ms. Largest sampled request body
+was 4,701 bytes with scenario ID demo. This timing excludes database writes and streaming.
+123 API and feature parity tests passed.
+
+**7.5.5 complete.** [ADR 0019](docs/decisions/0019-ieee-replay-persistence.md) covers the
+scenario-scoped ledger, migration 0004, retry arbitration and outbox. The local PostgreSQL
+database is at 0004. The new scored topic has six partitions. On 12 December 2026,
+148 tests passed across API, PostgreSQL, storage and streaming logic. A separate FastAPI
+TestClient run against disposable PostgreSQL upgraded a database with a legacy PaySim row,
+verified 128 real validation payments against the offline reference and fetched each detail.
+Six simultaneous identical calls yielded one 201 and five 200 responses. Reusing a payment
+in another scenario produced 129 scores and 129 outbox rows in total, with the legacy row intact.
+The temporary database was removed. Phase 7.5.6 connects replay producers, workers and broker delivery.
 
 ## Phase 8: Safe model rollout
 

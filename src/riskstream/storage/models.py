@@ -87,6 +87,28 @@ class TransactionRow(Base):
     )
 
 
+class IEEEReplayRow(Base):
+    """One immutable replay payment and its original decision, scoped to a scenario."""
+
+    __tablename__ = "ieee_replay_scores"
+    id: Mapped[int] = mapped_column(PK, primary_key=True, autoincrement=True)
+    scenario_id: Mapped[str] = mapped_column(String(64))
+    transaction_id: Mapped[str] = mapped_column(String(64))
+    event_time_s: Mapped[int] = mapped_column(BigInteger)
+    amount: Mapped[Decimal] = mapped_column(Numeric())
+    request_sha256: Mapped[str] = mapped_column(String(64))
+    fields: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    features: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    submitted_by: Mapped[str] = mapped_column(String(128))
+
+    __table_args__ = (
+        UniqueConstraint("scenario_id", "transaction_id", name="uq_ieee_scenario_transaction"),
+        CheckConstraint("amount > 0", name="ck_ieee_positive_amount"),
+        Index("ix_ieee_scenario_id", "scenario_id", "id"),
+    )
+
+
 class PredictionRow(Base):
     __tablename__ = "predictions"
 

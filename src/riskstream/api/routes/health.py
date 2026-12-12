@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from typing import Literal
 
 from fastapi import APIRouter, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -18,6 +19,16 @@ async def live(request: Request) -> LivenessResponse:
     """The process is running and the event loop responds. Checks no dependencies,
     so a database outage never makes the orchestrator restart healthy containers."""
     return LivenessResponse(status="alive", instance_id=request.app.state.settings.instance_id)
+
+
+@router.get("/health/models/{dataset}")
+def model_health(dataset: Literal["paysim", "ieee_cis"], request: Request, response: Response) -> dict[str, str]:
+    """Model artifact readiness only. Database and serving readiness are separate."""
+    runtime = request.app.state.runtimes[dataset]
+    if runtime.model is None:
+        response.status_code = 503
+        return {"dataset": dataset, "status": "unavailable" if runtime.error else "disabled"}
+    return {"dataset": dataset, "status": "loaded"}
 
 
 @router.get("/health/ready", response_model=ReadinessResponse,

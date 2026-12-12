@@ -12,6 +12,7 @@ from riskstream.storage.database import utcnow
 from riskstream.storage.models import AuditEventRow, OutboxEventRow
 
 TOPIC_SCORED = "transactions.scored"
+TOPIC_IEEE_SCORED = "ieee_cis.scored.v1"
 TOPIC_LABELED = "transactions.labeled"
 EVENT_SCHEMA_VERSION = 1
 

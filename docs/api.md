@@ -1,5 +1,98 @@
 # Scoring API
 
+## Dataset model runtimes (Phase 7.5.2)
+
+The existing payment endpoint uses the PaySim runtime, including for synthetic bundles.
+IEEE-CIS supports in-process prediction and durable HTTP replay scoring.
+
+| Request | Meaning |
+|---|---|
+| `GET /health/models/paysim` or `GET /health/models/ieee_cis` | Artifact status only. HTTP 200 for loaded, 503 for disabled or unavailable. |
+| `GET /v1/model?dataset=ieee_cis` | Reader key required. Shows the selected bundle and policy. Returns 503 if unavailable. |
+| `GET /v1/model` | Defaults to PaySim. Unknown dataset selectors return 422. |
+| `GET /health/ready` | Existing PaySim service readiness, including database and optional store. |
+
+To enable IEEE inspection, set the three optional paths in [.env.example](../.env.example)
+in the API process environment and restart it. Use the exact trained bundle and policy pair.
+The feature directory needs `encoders.json` and `v_selection.json` from the matching feature build.
+For Compose, stage those two files in `models/ieee-features/vieee-1.1.0/` and set
+`IEEE_FEATURES_PATH=models/ieee-features/vieee-1.1.0` to use the read-only models mount.
+Rebuild the API image after source changes. Keep all three settings empty to disable the runtime.
+Partial configuration or incompatible files mark only that model unavailable. Both runtimes
+respect the configured policy approval requirement. Loading IEEE artifacts does not activate
+a deployment, promote a challenger or change the PaySim review limit.
+
+## IEEE-CIS HTTP replay
+
+Both endpoints require an `X-API-Key` with the scorer role. Enable the three IEEE paths above
+before starting the server. The interactive OpenAPI documentation is at `/docs`.
+
+- `GET /v1/ieee-cis/input-fields` lists the exact required keys for the active feature selection.
+- `POST /v1/ieee-cis/score` accepts `scenario_id`, `transaction_id` and `fields`.
+  Both IDs use the existing 1–64 character identifier format. The fields object contains the
+  joined historical attributes, including original amount, event_time_s and has_identity.
+  Omit training labels and derived day. Explicit nulls represent missing source values.
+
+Example using the local validation split and a scorer key in the process environment:
+
+```python
+import os
+import httpx
+import polars as pl
+
+with httpx.Client(base_url="http://127.0.0.1:8000", headers={"X-API-Key": os.environ["WORKER_API_KEY"]}) as api:
+    names = api.get("/v1/ieee-cis/input-fields").raise_for_status().json()
+    row = pl.read_parquet("data/processed/ieee_cis/splits/val.parquet",
+                          columns=["transaction_id", *names], n_rows=1).row(0, named=True)
+    event = {"scenario_id": "demo", "transaction_id": row.pop("transaction_id"), "fields": row}
+    print(api.post("/v1/ieee-cis/score", json=event).raise_for_status().json())
+```
+
+HTTP 201 returns the two IDs, model, feature and policy versions, calibrated probability,
+thresholds, risk level, decision, UTC scoring time and latency breakdown. The handler timer
+covers transformation and prediction including policy evaluation. Network, queueing and
+request validation and database operations are outside that timer.
+
+Run `python -m riskstream.cli db-upgrade` and `python -m riskstream.cli topics-create`
+before replay. A successful write commits the score and one outbox event for
+`ieee_cis.scored.v1` together and returns `persisted: true`. The relay publishes asynchronously.
+HTTP 200 indicates an identical retry with `idempotent_replay: true` and the original timings.
+The request digest ignores object key order and preserves JSON numeric representations.
+Changing fields for the same scenario and ID returns 409. Start a new scenario to rescore
+with a different model. Invalid new payments return 422, oversized bodies 413 and unavailable
+dependencies 503. Transaction IDs consisting solely of a single or double dot are reserved.
+
+Use a reader key for both history endpoints. The scenario ID filters records within this
+local simulation and does not confer access rights.
+
+- `GET /v1/ieee-cis/transactions/{transaction_id}?scenario_id=demo` is the scoring response's
+  Location. It returns the original prediction, amount, event seconds and model feature snapshot
+  with nulls for missing values. A missing pair returns 404.
+- `GET /v1/ieee-cis/transactions?scenario_id=demo&limit=20` returns predictions in descending
+  insertion ID order. Supply the returned `next_cursor` as `cursor` for subsequent pages.
+
+## IEEE-CIS event projection (Phase 7.5.3)
+
+For an enabled runtime, project one joined canonical record before calling the calibrated model.
+
+```python
+runtime = app.state.runtimes["ieee_cis"]
+pipeline = runtime.ieee_features
+if pipeline is None or runtime.model is None:
+    raise RuntimeError("IEEE-CIS runtime unavailable")
+fields = {name: canonical_row[name] for name in pipeline.input_names}
+features = pipeline.transform(fields)
+probability, decision = runtime.model.score_one(features)
+```
+
+Use the allowlist at the trusted replay producer. At the receiving boundary pass the complete
+field map to the transformer so extra fields are rejected. Keep the transaction ID and scenario
+metadata in the envelope. Exclude outcomes entirely. Supply explicit nulls for unavailable fields.
+Preserve the original amount for costs and persistence. The model projection alone uses float32.
+The transformer validates the join flag, applies saved training encodings and derives relative
+time from TransactionDT seconds. It accepts precomputed Vesta attributes for historical replay.
+Missing numeric outputs are NaN internally and need conversion to null before JSON serialization.
+
 Interactive documentation is served by the running service at
 `http://127.0.0.1:8000/docs` (Swagger UI) and `/openapi.json`.
 

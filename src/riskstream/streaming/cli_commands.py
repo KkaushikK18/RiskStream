@@ -42,10 +42,11 @@ def _metrics(port: int | None) -> None:
 
 
 def cmd_topics_create(args: argparse.Namespace) -> int:
+    from riskstream.storage.repositories.events import TOPIC_IEEE_SCORED
     from riskstream.streaming.kafka import ensure_topics
 
     print(json.dumps(ensure_topics(_need(get_settings().kafka_bootstrap_servers, "KAFKA_BOOTSTRAP_SERVERS"),
-                                   StreamingConfig.load()), indent=2))
+                                   StreamingConfig.load(), extra_topics=(TOPIC_IEEE_SCORED,)), indent=2))
     return 0
 
 

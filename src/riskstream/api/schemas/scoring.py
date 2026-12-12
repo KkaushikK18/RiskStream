@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, field_validator
 
 from riskstream.api.schemas.common import IDENTIFIER, StrictModel
 
@@ -59,6 +59,64 @@ class Latency(StrictModel):
     feature_ms: float = Field(description="Feature-history lookup + feature derivation")
     inference_ms: float = Field(description="Model + calibrator prediction")
     total_ms: float = Field(description="Server-side time for the whole request")
+
+
+class IEEEReplayRequest(StrictModel):
+    # Preserve categorical strings exactly as encoded during training.
+    model_config = StrictModel.model_config | {"str_strip_whitespace": False, "strict": True}
+    scenario_id: str = Field(pattern=IDENTIFIER)
+    transaction_id: str = Field(pattern=IDENTIFIER)
+    fields: dict[str, int | float | str | None] = Field(
+        description="Exact IEEE replay inputs from GET /v1/ieee-cis/input-fields. Include explicit nulls."
+    )
+
+    @field_validator("transaction_id")
+    @classmethod
+    def routable_id(cls, value: str) -> str:
+        if value in {".", ".."}:
+            raise ValueError("Transaction ID must be a routable path segment")
+        return value
+
+    @field_validator("fields")
+    @classmethod
+    def valid_text(cls, fields: dict) -> dict:
+        for value in fields.values():
+            if isinstance(value, str):
+                if "\x00" in value:
+                    raise ValueError("Invalid text in replay fields")
+                value.encode("utf-8")
+        return fields
+
+
+class IEEEReplayResponse(StrictModel):
+    scenario_id: str
+    transaction_id: str
+    dataset: Literal["ieee_cis"] = "ieee_cis"
+    feature_source: Literal["ieee_replay"] = "ieee_replay"
+    persisted: Literal[True] = True
+    idempotent_replay: bool = False
+    fraud_probability: float = Field(ge=0, le=1)
+    risk_level: RiskLevel
+    decision: DecisionValue
+    model_version: str
+    feature_version: str
+    policy_version: str
+    review_threshold: float
+    decline_threshold: float
+    scored_at: AwareDatetime
+    latency: Latency
+
+
+class IEEEReplayDetail(StrictModel):
+    prediction: IEEEReplayResponse
+    amount: float
+    event_time_s: int
+    features: dict[str, float | None]
+
+
+class IEEEReplayPage(StrictModel):
+    items: list[IEEEReplayResponse]
+    next_cursor: str | None
 
 
 class ScoreResponse(StrictModel):

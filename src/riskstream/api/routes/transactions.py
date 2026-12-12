@@ -10,6 +10,8 @@ from riskstream.api.errors import AppError
 from riskstream.api.schemas.common import IDENTIFIER, ErrorResponse
 from riskstream.api.schemas.health import ModelInfo
 from riskstream.api.schemas.scoring import (
+    IEEEReplayDetail,
+    IEEEReplayPage,
     LabelView,
     PredictionListItem,
     PredictionPage,
@@ -20,6 +22,7 @@ from riskstream.api.schemas.scoring import (
 from riskstream.api.security import Principal
 from riskstream.storage.database import session_scope, utc
 from riskstream.storage.models import LabelRow, PredictionRow, TransactionRow
+from riskstream.storage.repositories import ieee_replay
 from riskstream.storage.repositories import transactions as repo
 
 router = APIRouter(prefix="/v1", tags=["transactions"])
@@ -105,12 +108,39 @@ def list_predictions(
     return PredictionPage(items=items, next_cursor=_encode_cursor(page[-1][0].id) if more and page else None)
 
 
+@router.get("/ieee-cis/transactions/{transaction_id}", responses=ERRORS)
+def ieee_detail(request: Request, transaction_id: str = Path(pattern=IDENTIFIER),
+                scenario_id: str = Query(pattern=IDENTIFIER),
+                _: Principal = Depends(require_role("reader"))) -> IEEEReplayDetail:
+    with session_scope(_sessions(request)) as session:
+        row = ieee_replay.lookup(session, scenario_id, transaction_id)
+        if row is None:
+            raise AppError(404, "transaction_not_found", "No IEEE transaction in this scenario")
+        return IEEEReplayDetail(prediction=row.result, amount=row.fields["amount"],
+                                event_time_s=row.event_time_s, features=row.features)
+
+
+@router.get("/ieee-cis/transactions", responses=ERRORS)
+def ieee_history(request: Request, scenario_id: str = Query(pattern=IDENTIFIER),
+                 cursor: str | None = Query(None, max_length=64), limit: int | None = Query(None, ge=1),
+                 _: Principal = Depends(require_role("reader"))) -> IEEEReplayPage:
+    cfg = request.app.state.cfg
+    size = min(limit or cfg.page_size_default, cfg.page_size_max)
+    before = _decode_cursor(cursor) if cursor else None
+    with session_scope(_sessions(request)) as session:
+        rows = ieee_replay.history(session, scenario_id, before, size + 1)
+    return IEEEReplayPage(items=[row.result for row in rows[:size]],
+                          next_cursor=_encode_cursor(rows[size - 1].id) if len(rows) > size else None)
+
+
 @router.get("/model", response_model=ModelInfo, responses=ERRORS, tags=["operations"],
             summary="Loaded model and decision policy")
-def model_info(request: Request, _: Principal = Depends(require_role("reader"))) -> ModelInfo:
-    m = request.app.state.model
+def model_info(request: Request, _: Principal = Depends(require_role("reader")),
+               dataset: Literal["paysim", "ieee_cis"] = "paysim") -> ModelInfo:
+    runtime = request.app.state.runtimes[dataset]
+    m = runtime.model
     if m is None:
-        raise AppError(503, "model_unavailable", request.app.state.model_error or "No model loaded")
+        raise AppError(503, "model_unavailable", runtime.error or "Model disabled")
     meta = m.bundle.metadata
     return ModelInfo(
         model_version=m.model_version, model_name=meta["model_name"], feature_version=m.feature_version,
