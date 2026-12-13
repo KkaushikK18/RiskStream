@@ -167,7 +167,10 @@ class LoadSheddingMiddleware:
         if scope["type"] != "http" or not scope.get("path", "").startswith("/v1/"):
             await self.app(scope, receive, send)
             return
-        if self.inflight >= self.max_inflight:
+        # Leave capacity for workers and control requests when browsers keep event streams open.
+        is_feed = scope["path"].startswith("/v1/console/") and scope["path"].endswith("/events")
+        limit = max(1, self.max_inflight // 4) if is_feed else self.max_inflight
+        if self.inflight >= limit:
             metrics.LOAD_SHED.inc()
             await _send_error(send, 503, "overloaded", "Server is at capacity; retry shortly",
                               [(b"retry-after", b"1")])

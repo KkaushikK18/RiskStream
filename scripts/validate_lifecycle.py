@@ -23,14 +23,21 @@ CHECKS = [
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", action="store_true", help="Run the Phase 8 release checks instead")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--console", action="store_true", help="Run the Phase 8.5.2 console checks instead")
+    mode.add_argument("--release", action="store_true", help="Run the Phase 8 release checks instead")
     args = parser.parse_args()
     checks = ["tests/api/test_release.py", "tests/integration/test_release.py"] if args.release else CHECKS
+    phase = "phase_8" if args.release else "phase_7_5_10"
+    if args.console:
+        checks = ["tests/api/test_console.py", "tests/integration/test_console.py",
+                  "tests/integration/test_postgres.py::test_schema_matches_models"]
+        phase = "phase_8_5_2"
     settings = Settings()
     if not settings.admin_database_url or not settings.redis_url:
         raise SystemExit("Set the local migration database and Redis URLs in .env first")
     name = "riskstream_validation_" + uuid4().hex
-    folder = PROJECT_ROOT / "reports" / ("phase_8" if args.release else "phase_7_5_10") / name
+    folder = PROJECT_ROOT / "reports" / phase / name
     folder.mkdir(parents=True)
     db = make_url(settings.admin_database_url).set(host="127.0.0.1", port=5433, database=name)
     redis = make_url(settings.redis_url).set(host="127.0.0.1", port=6379, database="15")
@@ -48,7 +55,7 @@ def main():
                        cwd=PROJECT_ROOT, env=env, check=True)
         if ElementTree.parse(xml).find(".//skipped") is not None:
             raise SystemExit("Incomplete validation: one or more checks skipped")
-        for expected in (() if args.release else ("val-0.json", "test-10000.json")):
+        for expected in (() if args.release or args.console else ("val-0.json", "test-10000.json")):
             if not (folder / expected).is_file():
                 raise SystemExit(f"Missing evidence: {expected}")
     finally:

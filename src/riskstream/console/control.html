@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RiskStream | Operations</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 "Segoe UI",sans-serif;color:#122d38;background:#f3f6f5;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}h1,h2,p,ol,dl,dd{margin:0}h1{font-size:30px;letter-spacing:-1px;line-height:1.25}h2{font-size:18px;letter-spacing:-.4px}
+p,label,dt,summary,#counts,#hint{color:#506775;font-size:13px}small{font-weight:700;letter-spacing:1px;color:#086958}
+.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row{justify-content:space-between}
+button,input,select{color:inherit;font:inherit;padding:8px 12px;border:1px solid #c9d7d6;background:white;border-radius:7px;max-width:100%}
+button,summary,select{cursor:pointer}button{font-weight:600}button:disabled{opacity:.55;cursor:default}button:enabled:hover,select:hover{box-shadow:0 0 0 2px #57beaa}
+.primary{color:white;background:#086958;border-color:#086958}
+nav,.art{background:#112e39;color:white}nav{padding:15px 4%;gap:24px}nav a{color:#c2d6db;text-decoration:none}nav a:hover,nav a:focus{color:#78ebcb}
+.brand{font-size:22px;letter-spacing:-.8px;margin-right:16px}.brand:before{content:"\224b";font-size:30px;color:#62e6c1;vertical-align:-2px;margin-right:7px}
+#account{margin-left:auto;color:#9de3d3}#logout{color:white;background:none;border-color:#55717a}
+#overview{width:min(1400px,92%);margin:24px auto 50px}header{margin-bottom:18px}
+section,article,dialog{border-radius:12px;border:1px solid #dae5e2;padding:18px 22px;background:white;min-width:0;box-shadow:0 2px 4px #16374105}
+#stats,.grid,#pipeline,#start,#login{display:grid;gap:16px}
+#stats{margin:16px 0}#stats,#pipeline{grid-template-columns:repeat(4,1fr)}
+article strong,#pipeline strong{display:block;font-size:28px;letter-spacing:-1px}article{border-top:3px solid currentColor;padding:13px 20px}
+article span{float:right;font-size:13px}article b{color:#465f6c}.APPROVE,#status,#state{color:#086958}.REVIEW{color:#985901}.DECLINE,#error{color:#b23838}
+#pipeline{margin-top:15px;border-top:1px solid #edf1f1;padding-top:14px}
+#pipeline div{position:relative;padding-left:22px;color:#506775;font-size:13px}
+#pipeline strong{font-size:20px;color:#122d38}
+#pipeline div:before{content:"";position:absolute;left:0;top:6px;width:9px;height:9px;border-radius:50%;background:#b9cdca}
+#pipeline .done:before{background:#099276}
+#pipeline div:not(:last-child):after{content:"";position:absolute;left:104px;right:0;top:10px;height:2px;background:#d9e5e3}
+#pipeline .moving:after{background:linear-gradient(90deg,#d9e5e3,#099276,#d9e5e3) 0/200%!important;animation:flow 1.5s linear infinite}
+@keyframes flow{to{background-position:-200%}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+progress{width:100%;accent-color:#088971;height:10px}details,#welcome{margin-top:8px}code,dd{overflow-wrap:anywhere}
+.grid{grid-template-columns:1.55fr 1fr}.scroll{max-height:296px;overflow:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th,li,dt,dd{padding:10px 6px;border-bottom:1px solid #e7edeb}
+th{position:sticky;top:0;background:#f3f6f5;font-size:12px}td button{padding:0;border:none;color:#086958;text-decoration:underline}
+td b{font-size:12px}ol{padding:0}li{display:grid;grid-template-columns:60px 1fr 1fr;overflow-wrap:anywhere}li small{letter-spacing:0;font-weight:400}
+#chart{display:flex;gap:5px;height:220px;align-items:end;border-bottom:1px solid #becfcb;margin:20px 0 34px;background:repeating-linear-gradient(to top,#edf3f2 0 1px,transparent 1px 25%)}
+#chart div{flex:1;position:relative;background:#148775;border-radius:4px 4px 0 0;text-align:center;font-size:11px}
+#chart b,#chart span{position:absolute;left:50%;transform:translateX(-50%)}#chart b{bottom:100%}#chart span{top:calc(100% + 5px)}
+dl{display:grid;grid-template-columns:auto 1fr;margin-top:10px}dd{text-align:right;font-weight:600;min-width:0}
+dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{background:#102d38a6}.close{float:right;font-size:22px;padding:0 9px}
+#start{grid-template-columns:1fr 1fr;margin-top:18px}form input,form select,form button{display:block;width:100%;margin-top:5px}form button{grid-column:1/-1}
+#login{width:min(880px,92%);margin:12vh auto;grid-template-columns:1fr 1.1fr;overflow:hidden;padding:0;gap:0}
+.art,#pair{padding:42px}.art p{color:#badad9}.art svg{margin:24px 0;width:100%}
+#pair{align-self:center}#pair h2{font-size:26px}#pair p,#pair button{margin:16px 0}
+#error:not(:empty){padding:12px;background:#ffedea;text-align:center;position:sticky;top:0;z-index:5}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}nav{gap:14px}#stats,#pipeline{grid-template-columns:1fr 1fr}#pipeline div:after{display:none}#login{grid-template-columns:1fr;margin:5vh auto}.art svg,.art p{display:none}.art,#pair{padding:24px}.art h1{font-size:20px}}
+@media(max-width:550px){nav{font-size:12px;gap:10px}.brand{width:100%}section,article{padding:12px}#stats{gap:8px}#recent{width:100%}li{grid-template-columns:45px 1fr}li small{grid-column:2}article span{float:none;display:block}}</style>
+<main>
+<p id="error" role="alert"></p>
+<section id="login" hidden>
+<div class="art"><strong class="brand">RiskStream</strong>
+<svg viewBox="0 0 400 200" aria-hidden="true" fill="none" stroke="#5fe4bc" stroke-width="2">
+<defs><path id="wave" d="M-10 40H85Q120 40 145 90T210 140H230Q260 140 290 90T360 40H410"/></defs>
+<use href="#wave"/><use href="#wave" y="12" opacity=".75"/><use href="#wave" y="24" opacity=".5"/><use href="#wave" y="36" opacity=".25"/>
+<circle cx="85" cy="40" r="7" fill="#12323b"/><circle cx="230" cy="140" r="7" fill="#5fe4bc"/><circle cx="360" cy="40" r="7" fill="#12323b"/></svg>
+<h1>Operations console</h1><p>Follow a payment from replay through scoring and delivery.</p></div>
+<form id="pair"><small>LOCAL ACCESS</small><h2>Pair this browser</h2>
+<p>Enter the one-time code from the launcher. Codes expire after two minutes.</p>
+<label>Pairing code<input id="code" type="password" required autocomplete="off" minlength="32" maxlength="100"></label>
+<button class="primary">Connect &rarr;</button>
+<details><summary>Need a fresh code?</summary><code>python -m riskstream.cli console-pair --owner demo</code></details></form>
+</section>
+<div id="desk" hidden>
+<nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><span id="account"></span><button id="logout">Sign out</button></nav>
+<div id="overview">
+<header class="row"><div><small>IEEE-CIS &nbsp; / &nbsp; HISTORICAL REPLAY</small><h1>Operations overview</h1></div>
+<div class="row"><span id="status" role="status">No stream</span><button class="primary" id="create">+ New replay</button></div></header>
+<dialog id="setup" aria-labelledby="newTitle"><button class="close" aria-label="Close">&times;</button>
+<h2 id="newTitle">New IEEE-CIS replay</h2><p>Each run creates an independent scenario. Start the runner, worker and relay before replaying.</p>
+<form id="start">
+<label>Split<select name="split"><option value="val">Validation</option><option value="test">Test</option></select></label>
+<label>Start offset<input name="offset" type="number" min="0" max="1000000" value="0" required></label>
+<label>Payments<input name="count" type="number" min="1" max="10000" value="32" required></label>
+<label>Target per second<input name="rate" type="number" min="1" max="50" value="5" required></label>
+<button class="primary">Start replay</button></form></dialog>
+<section>
+<div class="row"><div class="row"><label for="recent">Scenario</label><select id="recent"></select><button id="refresh">Refresh</button></div><div class="row"><b id="state"></b><button id="change" hidden></button></div></div>
+<p id="welcome">No scenarios yet. Start a replay or refresh after the presenter begins.</p>
+<div id="details" hidden>
+<div id="pipeline"></div>
+<progress id="progress" aria-label="Relayed payments"></progress>
+<div class="row"><span id="hint"></span><span id="counts"></span></div>
+<details><summary>Scenario details</summary><code id="job"></code></details>
+</div></section>
+<div id="stats"></div>
+<div class="grid">
+<section id="activity"><div class="row"><h2>Transaction activity</h2>
+<select id="filter" aria-label="Filter decisions"><option value="">All decisions</option><option>APPROVE</option><option>REVIEW</option><option>DECLINE</option></select></div>
+<p>Latest 100 decisions &middot; Select an ID to inspect</p>
+<div class="scroll"><table><thead><tr><th>Transaction</th><th>Risk</th><th>Decision</th><th>Local time</th></tr></thead><tbody id="rows"></tbody></table><p id="none">Awaiting committed decisions</p></div></section>
+<section><h2>Risk distribution</h2><p>Payments by predicted fraud probability</p><div id="chart"></div>
+<p>Each bar spans 10 percentage points. The last includes 100%.</p></section>
+<section id="events"><div class="row"><h2>Processing checkpoints</h2><small>Latest 100</small></div>
+<ol id="feed" class="scroll"></ol><p id="empty">No checkpoints yet.</p></section>
+<section id="system"><h2>System health</h2><p id="checked">Checking services...</p><dl id="deps"></dl></section>
+</div></div></div>
+<dialog id="inspect" aria-labelledby="selected"><button class="close" aria-label="Close">&times;</button><small>COMMITTED DECISION</small><h2 id="selected"></h2><dl id="facts"></dl></dialog>
+</main>
+<script>
+const $=id=>document.getElementById(id), root='/v1/console';
+let user,job,source,cursor=0,token=0,busy=false,retryKey,requestSignature;
+let data,renderTimer,healthTimer;
+const fmt=n=>n.toLocaleString(), percent=n=>(100*n).toFixed(2)+'%';
+function node(tag,text,cls=''){
+  const el=document.createElement(tag);
+  el.textContent=text;el.className=cls;return el;
+}
+function facts(id,values){
+  $(id).replaceChildren(...Object.entries(values).flatMap(([key,value])=>[node('dt',key),node('dd',value)]));
+}
+function inspect(e){
+  const d=e.details;
+  $('selected').textContent=e.transaction_id;
+  facts('facts',{'Decision':d.decision,'Fraud probability':percent(d.fraud_probability),
+    'Model':d.model_version,'Serving role':d.role,'Policy':d.policy_version,
+    'Replay time (s)':e.event_time_s,'Recorded':new Date(e.recorded_at).toLocaleString(),
+    'Checkpoint':e.cursor,'Trace ID':e.trace_id,'Scenario':e.scenario_id});
+  $('inspect').showModal();
+}
+function activity(){
+  const rows=$('rows'),filter=$('filter').value;
+  const focused=rows.contains(document.activeElement)?document.activeElement.textContent:null;
+  const list=data.recent.filter(e=>!filter||e.details.decision===filter);
+  rows.replaceChildren(...list.map(e=>{
+    const tr=node('tr',''),btn=node('button',e.transaction_id),d=e.details;
+    btn.onclick=()=>inspect(e);
+    for(const item of [btn,percent(d.fraud_probability),node('b',d.decision,d.decision),new Date(e.recorded_at).toLocaleTimeString()]){
+      const cell=node('td','');cell.append(item);tr.append(cell);
+    }
+    return tr;
+  }));
+  if(focused)Array.from(rows.querySelectorAll('button')).find(b=>b.textContent===focused)?.focus({preventScroll:true});
+  $('none').hidden=list.length>0;
+  $('none').textContent=data.recent.length?'No matches in the latest 100 decisions.':'Awaiting committed decisions';
+}
+function draw(){
+  const total=job?.counters.committed||0;
+  const values=[total,data.totals.APPROVE,data.totals.REVIEW,data.totals.DECLINE];
+  $('stats').replaceChildren(...['Scored','Approved','Review','Declined'].map((label,i)=>{
+    const card=node('article','',['','APPROVE','REVIEW','DECLINE'][i]);
+    card.append(node('span',i?(total?(values[i]*100/total).toFixed(1)+'%':'-'):'payments'),node('b',label),node('strong',fmt(values[i])));
+    return card;
+  }));
+  const peak=Math.max(...data.bins,1);
+  $('chart').replaceChildren(...data.bins.map((v,i)=>{
+    const bar=node('div','');
+    bar.style.height=90*v/peak+'%';
+    bar.title=i*10+'% to '+(i+1)*10+'% | '+v+' payments';
+    bar.setAttribute('role','img');bar.setAttribute('aria-label',bar.title);
+    bar.append(node('b',v),node('span',i*10+'%'));return bar;
+  }));
+  activity();
+}
+function delta(e){
+  if(e.kind!=='decision_committed')return;
+  data.totals[e.details.decision]++;
+  data.bins[Math.min(9,Math.floor(e.details.fraud_probability*10))]++;
+  data.recent.unshift(e);data.recent.length=Math.min(100,data.recent.length);
+}
+function pipeline(){
+  const c=job.counters;
+  const values=[job.count,c.published,c.committed,c.relayed];
+  $('pipeline').replaceChildren(...['Requested','Published','Scored','Relayed'].map((label,i)=>{
+    const active=['running','draining'].includes(job.state)&&values[i]>values[i+1];
+    const stage=node('div',label,(values[i]?'done ':'')+(active?'moving':''));
+    stage.append(node('strong',fmt(values[i])));return stage;
+  }));
+  $('counts').textContent=c.duplicates+' duplicates / '+c.relay_failures+' relay failures';
+}
+async function health(){
+  const session=user;
+  const read=path=>fetch('/health/'+path,{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>null);
+  const [ready,model]=await Promise.all([read('ready'),read('models/ieee_cis')]);
+  if(!user||session!==user)return;
+  const labels={model:'PaySim model',database:'Database',online_features:'PaySim features'};
+  const deps={'IEEE-CIS model':model?.status||'unknown','API readiness':ready?.status||'unknown'};
+  for(const d of ready?.dependencies||[])deps[labels[d.name]||d.name]=d.status;
+  facts('deps',deps);
+  $('checked').textContent='Last check at '+new Date().toLocaleTimeString();
+  clearTimeout(healthTimer);healthTimer=setTimeout(health,15000);
+}
+$('filter').onchange=activity;
+$('create').onclick=()=>$('setup').showModal();
+for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
+function resetView(){
+  job=null;clearTimeout(renderTimer);renderTimer=null;
+  $('details').hidden=$('change').hidden=true;
+  $('state').textContent='';$('status').textContent='No stream';
+  $('filter').value='';$('feed').replaceChildren();$('empty').hidden=false;
+  $('inspect').close();$('facts').replaceChildren();$('selected').textContent='';
+  data={totals:{APPROVE:0,REVIEW:0,DECLINE:0},bins:Array(10).fill(0),recent:[]};draw();
+}
+function closeFeed(){source?.close();source=null}
+function lock(){
+  clearTimeout(healthTimer);resetView();$("recent").replaceChildren();$("setup").close();closeFeed();token++;user=job=null;retryKey=null;
+  $('job').textContent='';$('error').textContent='';
+  $('desk').hidden=$('logout').hidden=true;$('login').hidden=false;
+  $('account').textContent='Local operations';$('feed').replaceChildren();$('details').hidden=true;
+}
+async function api(path,method='GET',data,key){
+  const headers={'Content-Type':'application/json'};
+  if(user)headers['X-CSRF-Token']=user.csrf;
+  if(key)headers['Idempotency-Key']=key;
+  const r=await fetch(root+path,{method,headers,body:JSON.stringify(data),cache:'no-store'});
+  if(!r.ok){
+    if(r.status===401)lock();
+    const issue=await r.json().catch(()=>({}));
+    throw Error(issue.error?.message||'Request failed. Refresh the scenario.');
+  }
+  return r.status===204?null:r.json();
+}
+function problem(e){
+  if($('status').textContent==='Connecting')$('status').textContent='Unavailable';
+  $('error').textContent=e.message;
+}
+function controls(){
+  $('start').querySelector('button').disabled=busy;
+  $('change').disabled=busy||!source||source.readyState!==1||!['paused','queued','running','failed'].includes(job?.state);
+}
+function paint(){
+  $('details').hidden=false;
+  $('state').textContent=job.state.toUpperCase()+' · '+job.count+' payments';
+  $('job').textContent=job.scenario_id+' / offset '+job.offset+' / '+job.rate+' payments per second';
+  pipeline();
+  $('progress').max=job.count;$('progress').value=job.counters.relayed;
+  $('hint').textContent=({queued:'Waiting for the replay runner.',paused:'In-flight payments may still finish.',
+    running:'Publishing canonical payments.',draining:'Waiting for worker commits and relay acknowledgements.',
+    completed:'All scored events have been acknowledged.',failed:'Check the runner and broker before resuming.'})[job.state];
+  $('change').hidden=user.role==='viewer'||['completed','draining'].includes(job.state);
+  $('change').textContent=['paused','failed'].includes(job.state)?'Resume':'Pause';controls();
+}
+function add(e){
+  const li=document.createElement('li'),num=document.createElement('code'),title=document.createElement('strong'),note=document.createElement('small');
+  num.textContent='#'+e.cursor;title.textContent=e.kind.replaceAll('_',' ');
+  note.textContent=[e.transaction_id,e.details.decision,new Date(e.recorded_at).toLocaleTimeString()].filter(Boolean).join(' · ');
+  li.append(num,title,note);$('feed').prepend(li);$('empty').hidden=true;
+  if($('feed').children.length>100)$('feed').lastChild.remove();
+}
+async function openJob(id){
+  $('error').textContent='';const n=++token;closeFeed();resetView();controls();$('status').textContent='Connecting';
+  const snap=await api('/scenarios/'+id+'/overview');
+  if(n!==token)return;
+  data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
+  paint();
+  const stream=new EventSource(root+'/scenarios/'+id+'/events?after='+cursor);source=stream;
+  stream.onopen=()=>{if(n===token){$('status').textContent='Live feed connected';controls()}};
+  stream.onerror=()=>{if(n!==token)return;$('status').textContent='Disconnected · retrying';controls();
+    if(stream.readyState===2)api('/session').then(()=>{$('status').textContent='Disconnected · refresh'}).catch(problem)};
+  stream.addEventListener('reset',()=>{if(n===token)openJob(id).catch(problem)});
+  stream.addEventListener('checkpoint',event=>{
+    if(n!==token)return;
+    const e=JSON.parse(event.data);
+    if(e.scenario_id!==id||e.cursor<=cursor)return;
+    if(e.cursor!==cursor+1){openJob(id).catch(problem);return}
+    cursor=e.cursor;add(e);
+    if(cursor>job.cursor){delta(e);Object.assign(job,{cursor,state:e.state,counters:e.counters,revision:e.revision});
+      if(!renderTimer)renderTimer=setTimeout(()=>{renderTimer=null;paint();draw()},150);
+    }
+  });
+}
+async function recent(id){
+  $('error').textContent='';const version=++token;closeFeed();resetView();controls();
+  const list=await api('/scenarios?limit=100');if(version!==token)return;
+  $('welcome').hidden=!!list.length;$('recent').replaceChildren();
+  for(const item of list)$('recent').add(new Option(item.split+' / '+item.count+' payments / '+item.scenario_id.slice(3,11),item.scenario_id));
+  if(list.length){
+    $('recent').value=list.some(x=>x.scenario_id===id)?id:list[0].scenario_id;
+    await openJob($('recent').value);
+  }
+}
+async function command(path,body){
+  if(busy||!user)return;
+  const session=user;
+  busy=true;controls();$('error').textContent='';
+  const signature=JSON.stringify([path,body]);
+  if(!retryKey||requestSignature!==signature){requestSignature=signature;retryKey=crypto.randomUUID()}
+  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;await recent(result.scenario_id)}
+  catch(e){problem(e)}finally{busy=false;controls()}
+}
+async function ready(info){
+  user=info;health();$('login').hidden=true;$('desk').hidden=$('logout').hidden=false;
+  $('account').textContent=info.owner+' · '+info.role;$('create').hidden=info.role==='viewer';
+  $('error').textContent='';await recent();
+}
+$('pair').onsubmit=e=>{e.preventDefault();const code=$('code').value.trim();$('code').value='';api('/session','POST',{code}).then(ready).catch(problem)};
+$('start').onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.target));for(const k of ['offset','count','rate'])body[k]=Number(body[k]);$('setup').close();command('',body)};
+$('change').onclick=()=>command('/'+job.scenario_id+'/'+$('change').textContent.toLowerCase(),{revision:job.revision});
+$('refresh').onclick=()=>recent(job?.scenario_id).catch(problem);
+$('recent').onchange=e=>openJob(e.target.value).catch(problem);
+$('logout').onclick=()=>api('/session','DELETE').then(lock).catch(problem);
+api('/session').then(ready).catch(e=>{if(!user)lock();else problem(e)});
+</script></html>

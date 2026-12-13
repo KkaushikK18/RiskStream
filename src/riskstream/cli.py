@@ -631,6 +631,14 @@ def build_parser() -> argparse.ArgumentParser:
     register_rollout(sub)
 
     register_streaming(sub)
+    from riskstream.console.access import pair
+    from riskstream.console.runner import run as run_console
+
+    pairing = sub.add_parser("console-pair", help="Issue a single-use console pairing code")
+    pairing.add_argument("--owner", required=True)
+    pairing.add_argument("--viewer", action="store_true")
+    pairing.set_defaults(func=pair)
+    sub.add_parser("run-console", help="Run the durable IEEE replay producer").set_defaults(func=run_console)
     return p
 
 

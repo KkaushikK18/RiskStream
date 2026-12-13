@@ -13,10 +13,12 @@ still starts, so ``/health/live`` answers and the failure is visible in
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import anyio
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from sqlalchemy import Engine
 
 from riskstream import __version__
@@ -26,7 +28,7 @@ from riskstream.api.middleware import (
     LoadSheddingMiddleware,
     RequestContextMiddleware,
 )
-from riskstream.api.routes import health, labels, scoring, transactions
+from riskstream.api.routes import console, health, labels, scoring, transactions
 from riskstream.api.security import ApiKeyAuthenticator, RateLimiter
 from riskstream.config import AppConfig, Settings, StreamingConfig, get_settings
 from riskstream.features.online_store import RedisFeatureStore
@@ -164,15 +166,23 @@ def create_app(settings: Settings | None = None, cfg: AppConfig | None = None, *
     if model is not None:
         metrics.MODEL_LOADED.set(1)
 
+    @app.get("/console", include_in_schema=False)
+    def console_page():
+        return FileResponse(Path(__file__).parents[1] / "console" / "control.html", headers={
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                       "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        })
+
     install_error_handlers(app)
-    for router in (scoring.router, transactions.router, labels.router, health.router):
+    for router in (scoring.router, transactions.router, labels.router, health.router, console.router):
         app.include_router(router)
     # add_middleware wraps: the last added is the outermost.
     app.add_middleware(LoadSheddingMiddleware, max_inflight=cfg.max_inflight_requests)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=cfg.max_body_bytes)
     app.add_middleware(RequestContextMiddleware)
     if not settings.api_keys:
-        logger.warning("API_KEYS is empty: every /v1 request will be rejected with 401")
+        logger.warning("API_KEYS is empty: key-authenticated routes will reject requests")
     return app
 
 

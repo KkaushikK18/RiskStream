@@ -18,6 +18,7 @@ meta hash, which the API uses to decide whether Redis features are fresh.
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -87,6 +88,21 @@ class OutboxRelay:
             for rid, err in bad.items():
                 conn.execute(text("UPDATE outbox_events SET attempts = attempts + 1, last_error = :e "
                                   "WHERE id = :i"), {"e": err[:500], "i": rid})
+            deliveries = []
+            for row in rows:
+                payload = row["payload"]
+                if isinstance(payload, str):
+                    payload = json.loads(payload)
+                if (isinstance(payload, dict) and payload.get("dataset") == "ieee_cis"
+                        and str(payload.get("scenario_id")).startswith("cs_")):
+                    deliveries.append((payload["scenario_id"], payload, row["id"] not in bad))
+            if deliveries:
+                from sqlalchemy.orm import Session
+
+                from riskstream.console.journal import relay
+
+                with Session(bind=conn, join_transaction_mode="rollback_only") as session, session.begin():
+                    relay(session, deliveries)
             topic_of = {r["id"]: r["topic"] for r in rows}
             for rid in ok_ids:
                 sm.RELAY_PUBLISHED.labels(topic_of[rid]).inc()

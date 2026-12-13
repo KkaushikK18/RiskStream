@@ -29,7 +29,8 @@ def pg_engine():
 
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
-        for t in ("ieee_outcomes", "ieee_clocks", "ieee_replay_scores", "audit_events", "outbox_events", "model_evaluations", "model_deployments", "labels",
+        for t in ("console_sessions", "console_items", "console_events", "console_jobs",
+                  "ieee_outcomes", "ieee_clocks", "ieee_replay_scores", "audit_events", "outbox_events", "model_evaluations", "model_deployments", "labels",
                   "predictions", "transactions"):
             conn.execute(text(f"DROP TABLE IF EXISTS {t} CASCADE"))
     upgrade(URL)

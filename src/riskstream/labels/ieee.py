@@ -92,13 +92,23 @@ def advance(session: Session, scenario: str, batch: Advance, actor: str, epoch: 
 
     clock.as_of, clock.scored_count = target, batch.count
     existing = set(session.scalars(select(IEEEOutcomeRow.score_id).join(score).where(score.scenario_id == scenario)))
+    from riskstream.console.journal import emit
+    from riskstream.storage.models import ConsoleJob
+
+    job = session.get(ConsoleJob, scenario, with_for_update=True) if scenario.startswith("cs_") else None
     received = utcnow()
     for item in due.iter_rows(named=True):
         score_id = index[item["transaction_id"]].id
         if score_id not in existing:
+            if job:
+                emit(session, job, "outcome_received", item["transaction_id"], details={
+                    "source": item["source"], "is_fraud": item["label_is_fraud"],
+                    "label_time": item["label_time"].isoformat(), "simulated": True})
             session.add(IEEEOutcomeRow(score_id=score_id, is_fraud=item["label_is_fraud"], source=item["source"],
                                        label_time=item["label_time"], available_at=received))
     session.flush()
     result = snapshot(session, clock)
+    if job:
+        emit(session, job, "clock_advanced", details=result.model_dump(mode="json"))
     add_audit_event(session, "ieee.clock.advanced", actor, scenario, result.model_dump(mode="json"))
     return result

@@ -4,7 +4,7 @@ import json
 import math
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import polars as pl
@@ -33,7 +33,7 @@ def payments(scenario: str, split: str, offset: int, limit: int) -> Iterable[IEE
 
 
 def publish(payments: Iterable[IEEEReplayRequest], producer: Any, rate: float | None,
-            topic: str = TOPIC_IEEE_INGESTED) -> dict:
+            topic: str = TOPIC_IEEE_INGESTED, *, event_ids: Iterator[str] | None = None) -> dict:
     if rate is not None and (not math.isfinite(rate) or rate <= 0):
         raise ValueError("Replay rate must be positive and finite")
     sent = acknowledged = 0
@@ -54,7 +54,8 @@ def publish(payments: Iterable[IEEEReplayRequest], producer: Any, rate: float | 
             if pacer is None:
                 pacer = Pacer(rate)
             pacer.wait()
-            event = IEEEIngested(event_id=uuid.uuid4().hex, schema_version=SCHEMA_VERSION, payment=payment,
+            event_id = next(event_ids) if event_ids is not None else uuid.uuid4().hex
+            event = IEEEIngested(event_id=event_id, schema_version=SCHEMA_VERSION, payment=payment,
                                  generated_at_ms=time.time_ns() // 1_000_000)
             key = event_key(payment.scenario_id, payment.transaction_id).encode()
             payload = dumps(event.model_dump())

@@ -348,3 +348,9 @@ An optional positive generation parameter selects a previous rollout. Unknown or
 cross-dataset generations return 404. The candidate_loaded flag refers to the current
 API process. The mode and generation refer to persisted release state. The
 [operator runbook](phase_8.md) describes the paired statistics, limitations and CLI.
+
+## Console sessions and events
+
+Open `/console` for the live IEEE replay controls. The browser uses pairing and a
+scoped HttpOnly cookie for `/v1/console` endpoints. See the [console contract](phase_8_5_2.md#browser-api)
+for controls, replay limits, event cursors and recovery.

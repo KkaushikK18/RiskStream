@@ -17,6 +17,7 @@ from riskstream.api.schemas.scoring import (
 )
 from riskstream.api.security import Principal
 from riskstream.api.timeline import Trace
+from riskstream.console.journal import decision as record_decision
 from riskstream.inference.model_loader import ModelLoadError
 from riskstream.inference.predictor import ScoringService, ServiceError
 from riskstream.inference.runtimes import ModelRuntime
@@ -66,6 +67,8 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
         if previous is not None:
             response.status_code = 200
             stored = _stored_ieee(previous, digest)
+            record_decision(session, req.scenario_id, req.transaction_id, digest, stored.model_dump(mode="json"),
+                            True, trace.attempt_id, req.fields["event_time_s"])
             trace.save(session, retry=True)
             return stored
 
@@ -82,8 +85,12 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
                 raise AppError(503, "service_unavailable", "Concurrent result unavailable")
             response.status_code = 200
             stored = _stored_ieee(previous, digest)
+            record_decision(session, req.scenario_id, req.transaction_id, digest, stored.model_dump(mode="json"),
+                            True, trace.attempt_id, req.fields["event_time_s"])
             trace.save(session, retry=True)
             return stored
+        record_decision(session, req.scenario_id, req.transaction_id, digest, result.model_dump(mode="json"),
+                        False, trace.attempt_id, req.fields["event_time_s"])
         trace.save(session)
         if attempt and not attempt.shadow:
             rollout.save(session, attempt)

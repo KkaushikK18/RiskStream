@@ -61,6 +61,7 @@ class Trace:
     def __init__(self, request: Request, payment: IEEEReplayRequest, actor: str):
         self.key = ieee_replay.event_key(payment.scenario_id, payment.transaction_id)
         self.actor = actor
+        self.attempt_id = None
         self.stages = []
         raw = request.headers.get("X-IEEE-Delivery")
         self.origin = "http" if raw is None else "worker_reported"
@@ -69,6 +70,7 @@ class Trace:
                 delivery = Delivery.model_validate_json(raw)
             except ValidationError as exc:
                 raise AppError(422, "validation_error", "Invalid delivery metadata") from exc
+            self.attempt_id = delivery.event_id
             if delivery.generated_at_ms is not None:
                 generated = datetime.fromtimestamp(delivery.generated_at_ms / 1000, UTC)
                 self.stages.append(Stage(stage_id="generated", service="replay", at=generated, status="reported"))

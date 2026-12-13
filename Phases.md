@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.1 design and architecture](docs/phase_8_5_1.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.3 command centre](docs/phase_8_5_3.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1313,11 +1313,17 @@ and inspect the operational and deployment consequences in the same console.
 
 **8.5.1 complete.** See the [requirements, architecture and acceptance tests](docs/phase_8_5_1.md)
 and [offline prototype](docs/console/prototype.html). Open the HTML locally for the
-four-step rehearsal. The live console is still to be implemented.
+four-step rehearsal. It stays separate from the live console.
 
-**Next, 8.5.2** adds authenticated scenario jobs, replay controls, committed event
-checkpoints and resumable delivery. The following stages cover the operations home,
-simulator, trace, explanations, policy lab, cases, clock, performance, drift, releases,
+**8.5.2 complete.** [Live replay controls](docs/phase_8_5_2.md) include browser pairing,
+replay jobs, pause, resume, durable checkpoints and a resumable event stream.
+Migration 0008 and the local runner support IEEE-CIS replay.
+
+**8.5.3 complete.** The [operations command centre](docs/phase_8_5_3.md) adds
+scenario totals, live pipeline progress, a risk histogram, a decision inspector and health checks.
+
+**Next, 8.5.4** adds the transaction simulator. Later stages cover the
+trace, explanations, policy lab, cases, clock, performance, drift, releases,
 guided mode and browser verification. Phase 9 follows the console integration tests.
 
 ---

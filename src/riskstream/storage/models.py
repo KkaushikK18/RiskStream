@@ -269,3 +269,44 @@ class IEEEOutcomeRow(Base):
     source: Mapped[str] = mapped_column(String(32))
     label_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ConsoleJob(Base):
+    __tablename__ = "console_jobs"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64))
+    creation_key: Mapped[str] = mapped_column(String(64), unique=True)
+    spec: Mapped[dict] = mapped_column(JSONType)
+    state: Mapped[str] = mapped_column(String(16))
+    revision: Mapped[int] = mapped_column(Integer)
+    cursor: Mapped[int] = mapped_column(Integer)
+    counters: Mapped[dict] = mapped_column(JSONType)
+    available: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lease: Mapped[str | None] = mapped_column(String(32))
+    error: Mapped[str | None] = mapped_column(String(64))
+    __table_args__ = (Index("ix_console_ready", "state", "available"),)
+
+
+class ConsoleEvent(Base):
+    __tablename__ = "console_events"
+    scenario_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    cursor: Mapped[int] = mapped_column(Integer, primary_key=True)
+    command: Mapped[str | None] = mapped_column(String(64), unique=True)
+    payload: Mapped[dict] = mapped_column(JSONType)
+
+
+class ConsoleItem(Base):
+    __tablename__ = "console_items"
+    scenario_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    transaction_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64))
+
+
+class ConsoleSession(Base):
+    __tablename__ = "console_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64))
+    viewer: Mapped[bool] = mapped_column(Boolean)
+    ticket: Mapped[bool] = mapped_column(Boolean)
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
