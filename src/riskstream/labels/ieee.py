@@ -46,7 +46,7 @@ def snapshot(session: Session, row: IEEEClockRow) -> Clock:
                  count=row.scored_count, as_of=utc(row.as_of), observed=observed)
 
 
-def advance(session: Session, scenario: str, batch: Advance, actor: str, epoch: datetime, inputs) -> Clock:
+def advance(session: Session, scenario: str, batch: Advance, actor: str, epoch: datetime, inputs, *, reason=None) -> Clock:
     try:
         source = (load_split(batch.split).select("transaction_id", "is_fraud", *inputs)
                   .slice(batch.offset, batch.count).collect())
@@ -110,5 +110,8 @@ def advance(session: Session, scenario: str, batch: Advance, actor: str, epoch: 
     result = snapshot(session, clock)
     if job:
         emit(session, job, "clock_advanced", details=result.model_dump(mode="json"))
-    add_audit_event(session, "ieee.clock.advanced", actor, scenario, result.model_dump(mode="json"))
+    audit = result.model_dump(mode="json")
+    if reason is not None:
+        audit.update(reason=reason, elapsed_s=batch.elapsed_s)
+    add_audit_event(session, "ieee.clock.advanced", actor, scenario, audit)
     return result

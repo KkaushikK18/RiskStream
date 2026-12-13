@@ -1068,8 +1068,8 @@ You can perform this entire demonstration through the frontend without modifying
 |8.5.6|Explainable AI|✅ Complete|
 |8.5.7|Interactive Policy Simulation|✅ Complete|
 |8.5.8|Investigation and Case Management|Complete|
-|8.5.9|Simulation Clock|Next|
-|8.5.10|Performance Monitoring|Pending|
+|8.5.9|Interactive Simulation Clock|Complete|
+|8.5.10|Performance Monitoring|Next|
 |8.5.11|Drift Monitoring|Pending|
 |8.5.12|Model Release and Governance|Pending|
 |8.5.13|Guided Demonstration Mode|Pending|
@@ -1105,4 +1105,13 @@ A named analyst can claim a case, record evidence, release it for another analys
 
 The 1,024-payment validation replay produced 24 review cases. Open the investigation queue and select ieee_3405305 to follow the [demonstration guide](docs/phase_8_5_8.md).
 
-Phase 8.5.9 will add simulation clock controls. Analyst findings and delayed outcomes stay separate.
+# Phase 8.5.9 Interactive Simulation Clock (complete)
+
+Open Simulation clock from the payment or Open clock on the overview.
+With validation offset 0 and 1,024 payments, watch ieee_3405305. Advance to
+batch end, one hour, then two hours. Released outcomes rise from 7 to 8 to 9.
+The selected payment first shows simulated fraud at the two-hour preset.
+At 30 days, 32 outcomes are available. Unobserved payments remain unknown.
+
+Time is absolute, saved per scenario and forward-only. Start a fresh replay
+to repeat the demo. See the [presentation guide](docs/phase_8_5_9.md).

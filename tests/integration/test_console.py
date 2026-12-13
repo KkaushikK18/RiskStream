@@ -174,7 +174,7 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
 
 def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
     """Replay the actual validation cohort and reproduce the nine capstone scenarios."""
-    client, key, _, _ = live_api
+    client, key, _, settings = live_api
     cfg, _, tag = broker_env
     sessions = session_factory(postgres_engine)
     with sessions.begin() as s:
@@ -233,3 +233,40 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
     assert client.get(case).json()["history"][2]["resolution"] == "inconclusive"
     assert client.get(path + "/overview").json() == before
     assert client.get(target + "/lifecycle").json() == trace
+
+    clock = path + "/clock"
+    assert client.get(clock).raise_for_status().json()["elapsed_s"] is None
+    for seconds, expected_count in [(0, 7), (3600, 8), (7200, 9)]:
+        move = {"elapsed_s": seconds, "reason": "Demonstrate delayed observation"}
+        result = client.post(clock, headers=headers, json=move).raise_for_status().json()
+        assert result["observed"] == expected_count
+        state = client.get(clock).raise_for_status().json()
+        assert state["observed"] == expected_count and state["elapsed_s"] == seconds
+        stages = client.get(target + "/lifecycle").raise_for_status().json()["trace"]["stages"]
+        outcomes = [e for e in stages if e["stage_id"] == "outcome_received"]
+        if seconds < 7200:
+            assert not outcomes
+        else:
+            assert len(outcomes) == 1 and outcomes[0]["details"]["is_fraud"] is True
+    assert client.post(clock, headers=headers, json=move).json() == result
+    assert client.post(clock, headers=headers, json=move | {"elapsed_s": 3600}).status_code == 409
+    assert client.get(clock).json() == state
+    assert client.get(case).json() == updated
+    assert client.get(path + "/overview").json()["totals"] == before["totals"]
+
+    # A fresh app and session must recover the clock from PostgreSQL alone.
+    from tests.integration.test_ieee_pipeline import serve
+
+    with serve(settings, postgres_engine, key) as (fresh, _, _):
+        with sessions.begin() as s:
+            code = issue(s, "policy-lab", False)
+        origin = {"Origin": str(fresh.base_url).rstrip("/")}
+        login = fresh.post("/v1/console/session", headers=origin, json={"code": code}).raise_for_status()
+        headers = origin | {"X-CSRF-Token": login.json()["csrf"]}
+        assert fresh.get(clock).raise_for_status().json() == state
+        assert fresh.post(clock, headers=headers, json=move | {"elapsed_s": 0}).status_code == 409
+        for seconds in (86400, 2592000):
+            later = fresh.post(clock, headers=headers, json=move | {"elapsed_s": seconds}).raise_for_status()
+            assert later.json()["observed"] >= state["observed"]
+        assert later.json()["observed"] == 32
+        assert len(fresh.get(clock).json()["history"]) == 5

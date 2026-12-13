@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.8 investigation and case management](docs/phase_8_5_8.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.9 interactive simulation clock](docs/phase_8_5_9.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1339,7 +1339,10 @@ payment and a fixed cohort under alternative thresholds, staffing and review cos
 committed IEEE-CIS REVIEW in the selected console scenario. Named analysts can
 claim, annotate, release, resolve and reopen cases with revision checks.
 
-**Next, 8.5.9** introduces simulation clock controls for delayed outcomes.
+**8.5.9 complete.** The [interactive simulation clock](docs/phase_8_5_9.md)
+advances verified scenarios and compares resolved cases with released outcomes.
+
+**Next, 8.5.10** adds performance monitoring.
 Later stages cover the clock, performance, drift, releases,
 guided mode and browser verification. Phase 9 follows the console integration tests.
 

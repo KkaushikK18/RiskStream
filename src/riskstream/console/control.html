@@ -140,6 +140,22 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #caseHistory p{white-space:pre-wrap;margin-top:5px}
 #caseHistory time{display:block;font-size:12px;color:#506775}
 #caseSummary{background:#eef7f4;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+#clockBar{margin:16px 0;background:#112e39;color:white}
+#clockBar small{color:#87e3cb}#clockBar button{color:#112e39}
+#clockDialog{width:min(94vw,720px);max-height:92vh;overflow:auto}
+#clockDialog>*+*{margin-top:14px}#clockDialog h2{font-size:23px}
+#clockRange,#watchPayment{overflow-wrap:anywhere}
+#clockMetrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#clockMetrics div,#watchPayment{background:#eff6f4;border-radius:8px;padding:14px}
+#clockMetrics b{display:block;font-size:18px}
+#clockTargets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#clockTargets button{flex:1 0 auto}
+#clockTargets [aria-pressed=true]{background:#086958;border-color:#086958;color:white}
+#clockReason{display:block;width:100%;margin:6px 0 12px}
+#clockHistory li{display:block;overflow-wrap:anywhere}
+#clockHistory b{display:block}#clockStatus{color:#835217}
+#traceClock{width:100%;margin-top:10px}
+@media(max-width:560px){#clockMetrics{grid-template-columns:1fr}#clockDialog{padding:16px}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -202,6 +218,9 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <div class="row"><span id="hint"></span><span id="counts"></span></div>
 <details><summary>Scenario details</summary><code id="job"></code></details>
 </div></section>
+<section id="clockBar" class="row" hidden>
+<div><small>SIMULATION CLOCK</small><div id="clockBrief"></div></div>
+<button id="openClock">Open clock</button></section>
 <div id="stats"></div>
 <section id="cases" hidden>
 <div class="row"><div><small>MANUAL REVIEW</small><h2>Investigation queue</h2></div>
@@ -227,12 +246,30 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <ol id="feed" class="scroll"></ol><p id="empty">No checkpoints yet.</p></section>
 <section id="system"><h2>System health</h2><p id="checked">Checking services...</p><dl id="deps"></dl></section>
 </div></div></div>
+<dialog id="clockDialog" aria-labelledby="clockTitle">
+<div class="row"><div><small>IEEE-CIS / HISTORICAL REPLAY</small><h2 id="clockTitle">Simulation clock</h2></div>
+<button class="close" aria-label="Close clock">&times;</button></div>
+<p id="clockRange"></p>
+<div id="clockMetrics"><div><small>SIMULATED TIME</small><b id="clockTime"></b><p id="clockOffset"></p></div>
+<div><small>RELEASED OUTCOMES</small><b id="clockReleased"></b><progress id="coverage" aria-label="Released outcomes"></progress><p id="clockUnknown"></p></div></div>
+<div id="watchPayment" hidden></div>
+<div id="clockActions">
+<b>Choose time since the final payment</b>
+<div id="clockTargets" role="group" aria-label="Absolute scenario time"></div>
+<p id="clockPreview"></p>
+<label>Reason for advancing<input id="clockReason" maxlength="240" value="Demonstrate delayed outcomes" required></label>
+<p>Advancing affects this entire scenario. To start over, replay the same range in a new scenario.</p>
+</div>
+<div class="row"><button id="refreshClock">Refresh clock</button><button class="primary" id="advanceClock">Advance clock</button></div>
+<p role="status" id="clockStatus"></p>
+<details><summary>Recent advances</summary><ol id="clockHistory"></ol></details>
+</dialog>
 <dialog id="inspect" aria-labelledby="selected">
 <div class="row lifeHead"><div><small>IEEE-CIS &nbsp; / &nbsp; TRANSACTION LIFECYCLE</small><h2 id="selected"></h2></div>
 <div class="row"><button id="reloadTrace">Refresh trace</button><button class="close" aria-label="Close lifecycle">&times;</button></div></div>
 <p id="lifeNotice" role="status"></p>
 <div id="lifeBody" hidden>
-<aside><div id="verdict"></div><dl id="facts"></dl>
+<aside><div id="verdict"></div><dl id="facts"></dl><button id="traceClock">Simulation clock</button>
 <details><summary>Identifiers and versions</summary><dl id="identity"></dl></details>
 <button id="retry" hidden>Retry at scoring API</button><p role="status" id="retryMessage"></p></aside>
 <div class="evidence">
@@ -347,6 +384,105 @@ const journey=[
 const friendly=id=>journey.find(row=>row[0]===id)?.[1]||id.replaceAll('_',' ');
 const stamp=at=>at?new Date(at).toISOString().replace('T',' ').replace('Z',' UTC'):'Not recorded';
 let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=0,stages=[];
+const milestones=[[0,'Batch end'],[3600,'1 hour'],[7200,'2 hours'],[86400,'1 day'],[2592000,'30 days']];
+let clockPending=false,clockState=null,clockTarget=null,clockVersion=0,clockBusy=false,clockStale=false,watchOutcome=null;
+function clockButtons(){
+  const current=clockState?.elapsed_s??-1;
+  const readOnly=user?.role!=='presenter';
+  const disabled=clockBusy||clockStale||!clockState?.base||source?.readyState!==1||readOnly;
+  $('clockActions').hidden=$('advanceClock').hidden=readOnly;
+  $('refreshClock').disabled=clockBusy;
+  $('clockReason').disabled=clockBusy;
+  $('clockDialog').setAttribute('aria-busy',String(clockBusy));
+  for(const [i,b] of Array.from($('clockTargets').children).entries()){
+    const seconds=milestones[i][0];
+    b.disabled=disabled||seconds<=current;
+    b.setAttribute('aria-pressed',String(clockTarget===seconds));
+  }
+  $('advanceClock').disabled=disabled||clockTarget===null||clockTarget<=current||!$('clockReason').value.trim();
+  $('clockPreview').textContent=clockTarget===null?'No later preset selected.':
+    'Target: '+stamp(Date.parse(clockState.base)+clockTarget*1000);
+}
+for(const [seconds,title] of milestones){
+  const button=node('button',title);
+  button.onclick=()=>{clockTarget=seconds;clockButtons()};
+  $('clockTargets').append(button);
+}
+function compareFinding(){
+  if(!caseRecord)return;
+  const c=caseRecord;
+  let comparison='';
+  if(c.resolution){
+    comparison=!watchOutcome?'Outcome pending':c.resolution==='inconclusive'?'No definitive finding':
+      (c.resolution==='fraud')===watchOutcome.is_fraud?'Matches simulated outcome':'Differs from simulated outcome';
+  }
+  $('caseSummary').textContent=[c.status.toUpperCase(),c.assignee||'Unassigned',c.resolution,comparison,'Revision '+c.revision].filter(Boolean).join(' / ');
+}
+function renderWatch(){
+  const e=selectedTrace;
+  $('watchPayment').hidden=!e;
+  if(!e)return;
+  const d=watchOutcome;
+  $('watchPayment').replaceChildren(node('b',e.transaction_id+' / '+(!d?'Outcome unknown':d.is_fraud?'Simulated fraud':'Simulated legitimate')),
+    node('p',d?'Released via '+d.source+' / Label time '+stamp(d.label_time):'No outcome has been released for this payment.'));
+}
+function renderClock(c){
+  clockState=c;
+  clockTarget=c?.base?milestones.find(([s])=>s>(c.elapsed_s??-1))?.[0]??null:null;
+  const time=c?.as_of?stamp(c.as_of):c?'Not advanced':'Checking...';
+  const coverage=c?fmt(c.observed)+' of '+fmt(c.count):'Unavailable';
+  $('clockBrief').textContent=time+(c?' / '+coverage+' outcomes released':'');
+  $('clockTime').textContent=time;
+  $('clockOffset').textContent=c?.as_of?fmt(c.elapsed_s)+' seconds after batch end':'';
+  $('clockReleased').textContent=coverage;
+  $('coverage').max=c?.count||1;$('coverage').value=c?.observed||0;
+  $('clockUnknown').textContent=c?fmt(c.count-c.observed)+' unknown / '+percent(c.observed/c.count)+' released':'';
+  $('clockRange').textContent=c?c.scenario_id+' / '+(c.base?'Batch end '+stamp(c.base):fmt(c.committed)+' of '+fmt(c.count)+' scored'):'';
+  $('clockHistory').replaceChildren(...(c?.history||[]).map(h=>{
+    const li=node('li','');li.append(node('b',stamp(h.as_of)+' / '+fmt(h.observed)+' released'),
+      node('p',h.actor+' at '+stamp(h.at)+' / '+(h.reason||'API advance')));return li;
+  }));
+  if(!c?.history.length)$('clockHistory').append(node('li','No advances recorded.'));
+  renderWatch();clockButtons();
+}
+async function syncClock(move=false){
+  if(!job)return;
+  if(clockBusy){if(!move)clockPending=true;return}
+  const version=++clockVersion,path='/scenarios/'+job.scenario_id+'/clock';
+  clockBusy=true;clockButtons();
+  $('clockStatus').textContent=move?'Checking payments and releasing due outcomes...':'Checking saved clock...';
+  let warning='';
+  try{
+    if(move){
+      try{await api(path,'POST',{elapsed_s:clockTarget,reason:$('clockReason').value.trim()})}
+      catch(err){warning=err.message+' Showing the saved clock. '}
+      if(version!==clockVersion)return;
+    }
+    const c=await api(path);
+    if(version!==clockVersion||c.scenario_id!==job.scenario_id)return;
+    clockStale=false;renderClock(c);
+    $('clockStatus').textContent=warning+(!c.base?'Wait for all payments to be scored.':
+      user.role==='viewer'?'Read only. A presenter can advance time.':
+      clockTarget===null?'Last preset reached. Start a fresh replay to repeat the demonstration.':
+      'Saved state checked at '+new Date().toLocaleTimeString());
+    if(selectedTrace)await loadTrace();
+  }catch(err){
+    if(version!==clockVersion)return;
+    clockStale=true;$('clockStatus').textContent=err.message+' Refresh to verify the saved time.';
+    $('clockBrief').textContent='Clock unavailable. Open to retry.';
+  }finally{
+    if(version===clockVersion){
+      clockBusy=false;clockButtons();
+      if(clockPending){clockPending=false;syncClock()}
+    }
+  }
+}
+$('openClock').onclick=$('traceClock').onclick=()=>{
+  stopWalk();renderWatch();$('clockDialog').showModal();$('clockDialog').scrollTop=0;syncClock();
+};
+$('clockReason').oninput=clockButtons;
+$('refreshClock').onclick=()=>syncClock();
+$('advanceClock').onclick=()=>{if(!$('advanceClock').disabled)syncClock(true)};
 let queueVersion=0,caseVersion=0,pageOffset=0,caseRecord=null;
 const casePath=()=>'/scenarios/'+job.scenario_id+'/cases';
 async function loadQueue(offset=pageOffset){
@@ -399,7 +535,7 @@ $('caseAction').onchange=()=>{
 };
 function showCase(c){
   caseRecord=c;
-  $('caseSummary').textContent=[c.status.toUpperCase(),c.assignee||'Unassigned',c.resolution,'Revision '+c.revision].filter(Boolean).join(' / ');
+  compareFinding();
   $('caseHistory').replaceChildren(...c.history.slice().reverse().map(e=>{
     const li=node('li','');
     li.append(node('b','#'+e.revision+' / '+e.actor+' / '+e.action+(e.resolution?' / '+e.resolution:'')),
@@ -715,7 +851,7 @@ function renderDrivers(){
 }
 
 function clearTrace(){
-  caseVersion++;caseRecord=null;$('caseNote').value='';$('caseForm').hidden=true;
+  watchOutcome=null;caseVersion++;caseRecord=null;$('caseNote').value='';$('caseForm').hidden=true;
   $('caseHistory').replaceChildren();$('caseSummary').textContent=$('caseMessage').textContent='';
   $('caseRefresh').disabled=$('caseNote').disabled=false;
   clearLab();resetExplanation();
@@ -844,6 +980,7 @@ function renderTrace(info){
   $('verdict').className=p?.decision||'';
   const commit=info.checkpoints.find(c=>c.kind==='decision_committed');
   const outcome=t?.stages.find(s=>s.stage_id==='outcome_received');
+  watchOutcome=outcome?.details||null;renderWatch();compareFinding();
   facts('facts',p?{'Amount':fmt(t.amount)+' units','Risk level':p.risk_level,'Serving role':p.role,
     'Scoring time':p.latency.total_ms+' ms','Event time':fmt(t.event_time_s)+' s',
     'Scored at':stamp(p.scored_at),'Commit checkpoint':commit?'#'+commit.cursor:'Unavailable',
@@ -945,6 +1082,8 @@ $('filter').onchange=activity;
 $('create').onclick=()=>$('setup').showModal();
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
 function resetView(){
+  clockVersion++;clockPending=clockBusy=clockStale=false;$('clockDialog').close();$('clockBar').hidden=true;
+  $('clockReason').value='Demonstrate delayed outcomes';renderClock(null);
   queueVersion++;$('cases').hidden=$('queueBody').hidden=true;$('caseRows').replaceChildren();
   $('caseFilter').value='all';$('showCases').textContent='View cases';$('showCases').setAttribute('aria-expanded','false');
   followScenario=null;job=null;clearTimeout(renderTimer);renderTimer=null;
@@ -984,6 +1123,7 @@ function problem(e){
   $('error').textContent=e.message;
 }
 function controls(){
+  clockButtons();
   $('caseSave').disabled=$('caseRefresh').disabled||source?.readyState!==1;
   $('submitReplay').disabled=busy;
   for(const id of ['single','batch','custom','preset','preview'])$(id).disabled=busy;
@@ -1026,7 +1166,7 @@ async function openJob(id,follow=false){
   if(n!==token)return;
   followScenario=follow?id:null;
   $('cases').hidden=$('lookup').hidden=false;data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
-  paint();
+  paint();$('clockBar').hidden=false;syncClock();
   if(follow&&data.recent.length)followPayment(data.recent[0]);
   const stream=new EventSource(root+'/scenarios/'+id+'/events?after='+cursor);source=stream;
   stream.onopen=()=>{if(n===token){$('status').textContent='Live feed connected';controls()}};
@@ -1040,6 +1180,7 @@ async function openJob(id,follow=false){
     if(e.cursor!==cursor+1){openJob(id).catch(problem);return}
     cursor=e.cursor;add(e);
     if(cursor>job.cursor){traceChanged(e);delta(e);Object.assign(job,{cursor,state:e.state,counters:e.counters,revision:e.revision});
+      if(e.kind==='clock_advanced'||(e.kind==='decision_committed'&&job.counters.committed===job.count))syncClock();
       if(labBase&&e.kind==='decision_committed')labScope();
       if(e.details?.decision==='REVIEW'&&!$('queueBody').hidden)$('queueStatus').textContent='New review available. Refresh queue.';
       if(!renderTimer)renderTimer=setTimeout(()=>{renderTimer=null;paint();draw()},150);
