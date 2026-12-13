@@ -18,7 +18,8 @@ from riskstream.streaming.schemas import TOPIC_IEEE_INGESTED
 def validate_range(spec):
     size = load_split(spec["split"]).select(pl.len()).collect().item()
     if spec["offset"] + spec["count"] > size:
-        raise ValueError("Requested range exceeds canonical split")
+        raise ValueError(f"Split contains {size:,} rows. Reduce the offset or payment count.")
+    return size
 
 
 class Runner:

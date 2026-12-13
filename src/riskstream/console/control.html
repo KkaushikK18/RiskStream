@@ -43,7 +43,17 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #pair{align-self:center}#pair h2{font-size:26px}#pair p,#pair button{margin:16px 0}
 #error:not(:empty){padding:12px;background:#ffedea;text-align:center;position:sticky;top:0;z-index:5}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}nav{gap:14px}#stats,#pipeline{grid-template-columns:1fr 1fr}#pipeline div:after{display:none}#login{grid-template-columns:1fr;margin:5vh auto}.art svg,.art p{display:none}.art,#pair{padding:24px}.art h1{font-size:20px}}
-@media(max-width:550px){nav{font-size:12px;gap:10px}.brand{width:100%}section,article{padding:12px}#stats{gap:8px}#recent{width:100%}li{grid-template-columns:45px 1fr}li small{grid-column:2}article span{float:none;display:block}}</style>
+@media(max-width:550px){nav{font-size:12px;gap:10px}.brand{width:100%}section,article{padding:12px}#stats{gap:8px}#recent{width:100%}li{grid-template-columns:45px 1fr}li small{grid-column:2}article span{float:none;display:block}}#setup{width:min(94%,560px);max-height:92vh}
+#setup p{margin:8px 0}#simMessage,#retryMessage{color:#943128;overflow-wrap:anywhere}
+.modes{display:flex;padding:4px;background:#edf3f2;border-radius:9px;margin:18px 0}
+.modes button{flex:1;border:none;background:none;padding:9px 3px;font-size:13px}
+.modes [aria-pressed=true]{background:white;color:#086958;box-shadow:0 1px 4px #14363029}
+#payment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#start{grid-template-columns:repeat(2,minmax(0,1fr))}.wide{grid-column:1/-1}
+#sample:not(:empty),#result{padding:12px;background:#eef7f5;margin:12px 0 0;border-radius:8px;overflow-wrap:anywhere}
+#receipt .row,#retry{margin-top:16px}#receipt h3{font-size:16px}
+@media(max-width:480px){#setup{padding:16px}#payment{grid-template-columns:1fr}}
+</style>
 <main>
 <p id="error" role="alert"></p>
 <section id="login" hidden>
@@ -63,15 +73,38 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><span id="account"></span><button id="logout">Sign out</button></nav>
 <div id="overview">
 <header class="row"><div><small>IEEE-CIS &nbsp; / &nbsp; HISTORICAL REPLAY</small><h1>Operations overview</h1></div>
-<div class="row"><span id="status" role="status">No stream</span><button class="primary" id="create">+ New replay</button></div></header>
+<div class="row"><span id="status" role="status">No stream</span><button class="primary" id="create">Transaction simulator</button></div></header>
 <dialog id="setup" aria-labelledby="newTitle"><button class="close" aria-label="Close">&times;</button>
-<h2 id="newTitle">New IEEE-CIS replay</h2><p>Each run creates an independent scenario. Start the runner, worker and relay before replaying.</p>
+<small>PAYMENT LAB</small><h2 id="newTitle">Transaction simulator</h2>
+<div class="modes" aria-label="Simulation mode" role="group">
+<button id="single" aria-pressed="true">Single row</button>
+<button id="batch" aria-pressed="false">Batch</button>
+<button id="custom" aria-pressed="false">PaySim</button></div>
+<div id="canonical">
+<div class="row"><b>IEEE-CIS historical replay</b><button id="preset">Use demo payment</button></div>
+<p>Choose a zero-based offset. Each run creates a new scenario with the original payment data.</p>
 <form id="start">
 <label>Split<select name="split"><option value="val">Validation</option><option value="test">Test</option></select></label>
 <label>Start offset<input name="offset" type="number" min="0" max="1000000" value="0" required></label>
-<label>Payments<input name="count" type="number" min="1" max="10000" value="32" required></label>
-<label>Target per second<input name="rate" type="number" min="1" max="50" value="5" required></label>
-<button class="primary">Start replay</button></form></dialog>
+<label id="quantity">Payments<input name="count" type="number" min="1" max="10000" value="1" required></label>
+<label id="pace">Target per second<input name="rate" type="number" min="1" max="50" value="1" required></label>
+<div class="wide"><button type="button" id="preview">Preview range</button><div id="sample" role="status"></div></div>
+<button id="submitReplay" class="primary">Replay payment</button></form></div>
+<div id="manual" hidden>
+<b>PaySim custom payment</b>
+<p>Uses the PaySim model and saves to PaySim history. Account aliases belong to this workspace. No IEEE-CIS scenario or historical label is attached.</p>
+<form id="payment">
+<label>Operation<select name="type"><option>TRANSFER</option><option>PAYMENT</option><option>CASH_IN</option><option>CASH_OUT</option><option>DEBIT</option></select></label>
+<label>Simulation hour (1-744)<input name="step" type="number" min="1" max="744" value="12" required></label>
+<label>Amount<input name="amount" type="number" min="0.01" max="100000000" step="0.01" value="4500" required></label>
+<label>Sender balance before<input name="orig_balance_before" type="number" min="0" max="1000000000000" step="0.01" value="5000" required></label>
+<label>Sender alias<input name="orig_account_id" maxlength="64" value="C100" required></label>
+<label>Recipient alias<input name="dest_account_id" maxlength="64" value="C200" required></label>
+<label>Recipient type<select name="dest_type"><option>CUSTOMER</option><option>MERCHANT</option></select></label>
+<button class="primary" id="scorePayment">Score payment</button></form>
+<div id="receipt" hidden><h3 id="result"></h3><dl id="paymentFacts"></dl>
+<div class="row"><button id="another">New payment</button><button id="resend">Retry same payment</button></div></div></div>
+<p id="simMessage" role="alert"></p></dialog>
 <section>
 <div class="row"><div class="row"><label for="recent">Scenario</label><select id="recent"></select><button id="refresh">Refresh</button></div><div class="row"><b id="state"></b><button id="change" hidden></button></div></div>
 <p id="welcome">No scenarios yet. Start a replay or refresh after the presenter begins.</p>
@@ -93,7 +126,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <ol id="feed" class="scroll"></ol><p id="empty">No checkpoints yet.</p></section>
 <section id="system"><h2>System health</h2><p id="checked">Checking services...</p><dl id="deps"></dl></section>
 </div></div></div>
-<dialog id="inspect" aria-labelledby="selected"><button class="close" aria-label="Close">&times;</button><small>COMMITTED DECISION</small><h2 id="selected"></h2><dl id="facts"></dl></dialog>
+<dialog id="inspect" aria-labelledby="selected"><button class="close" aria-label="Close">&times;</button><small>COMMITTED DECISION</small><h2 id="selected"></h2><dl id="facts"></dl><button id="retry">Retry at scoring API</button><p role="status" id="retryMessage"></p></dialog>
 </main>
 <script>
 const $=id=>document.getElementById(id), root='/v1/console';
@@ -114,7 +147,7 @@ function inspect(e){
     'Model':d.model_version,'Serving role':d.role,'Policy':d.policy_version,
     'Replay time (s)':e.event_time_s,'Recorded':new Date(e.recorded_at).toLocaleString(),
     'Checkpoint':e.cursor,'Trace ID':e.trace_id,'Scenario':e.scenario_id});
-  $('inspect').showModal();
+  enableRetry(e);$('inspect').showModal();
 }
 function activity(){
   const rows=$('rows'),filter=$('filter').value;
@@ -186,11 +219,12 @@ function resetView(){
   $('details').hidden=$('change').hidden=true;
   $('state').textContent='';$('status').textContent='No stream';
   $('filter').value='';$('feed').replaceChildren();$('empty').hidden=false;
-  $('inspect').close();$('facts').replaceChildren();$('selected').textContent='';
+  $('inspect').close();$('retry').onclick=null;$('retryMessage').textContent='';$('facts').replaceChildren();$('selected').textContent='';
   data={totals:{APPROVE:0,REVIEW:0,DECLINE:0},bins:Array(10).fill(0),recent:[]};draw();
 }
 function closeFeed(){source?.close();source=null}
 function lock(){
+  clearPayment();$('payment').reset();invalidatePreview();retryAttempt=null;
   clearTimeout(healthTimer);resetView();$("recent").replaceChildren();$("setup").close();closeFeed();token++;user=job=null;retryKey=null;
   $('job').textContent='';$('error').textContent='';
   $('desk').hidden=$('logout').hidden=true;$('login').hidden=false;
@@ -203,7 +237,11 @@ async function api(path,method='GET',data,key){
   const r=await fetch(root+path,{method,headers,body:JSON.stringify(data),cache:'no-store'});
   if(!r.ok){
     if(r.status===401)lock();
+    if(r.status===404&&['/preview','/paysim'].includes(path))
+      throw Error('Restart the RiskStream launcher to load the simulator API.');
     const issue=await r.json().catch(()=>({}));
+    if(r.status===404&&path.endsWith('/retry')&&!issue.error)
+      throw Error('Restart the RiskStream launcher to load the simulator API.');
     throw Error(issue.error?.message||'Request failed. Refresh the scenario.');
   }
   return r.status===204?null:r.json();
@@ -213,7 +251,9 @@ function problem(e){
   $('error').textContent=e.message;
 }
 function controls(){
-  $('start').querySelector('button').disabled=busy;
+  $('submitReplay').disabled=busy;
+  for(const id of ['single','batch','custom','preset','preview'])$(id).disabled=busy;
+  $('start').setAttribute('aria-busy',String(busy));
   $('change').disabled=busy||!source||source.readyState!==1||!['paused','queued','running','failed'].includes(job?.state);
 }
 function paint(){
@@ -273,8 +313,8 @@ async function command(path,body){
   busy=true;controls();$('error').textContent='';
   const signature=JSON.stringify([path,body]);
   if(!retryKey||requestSignature!==signature){requestSignature=signature;retryKey=crypto.randomUUID()}
-  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;await recent(result.scenario_id)}
-  catch(e){problem(e)}finally{busy=false;controls()}
+  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;if(!path)$('setup').close();await recent(result.scenario_id)}
+  catch(e){if($('setup').open)message(e.message);else problem(e)}finally{busy=false;controls()}
 }
 async function ready(info){
   user=info;health();$('login').hidden=true;$('desk').hidden=$('logout').hidden=false;
@@ -282,7 +322,98 @@ async function ready(info){
   $('error').textContent='';await recent();
 }
 $('pair').onsubmit=e=>{e.preventDefault();const code=$('code').value.trim();$('code').value='';api('/session','POST',{code}).then(ready).catch(problem)};
-$('start').onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.target));for(const k of ['offset','count','rate'])body[k]=Number(body[k]);$('setup').close();command('',body)};
+let mode='single',previewVersion=0,paymentKey,paymentBody,retryAttempt;
+const message=text=>$('simMessage').textContent=text;
+function invalidatePreview(){
+  previewVersion++;$('sample').replaceChildren();message('');
+}
+function switchMode(next){
+  mode=next;invalidatePreview();
+  for(const id of ['single','batch','custom'])$(id).setAttribute('aria-pressed',String(id===mode));
+  $('canonical').hidden=mode==='custom';$('manual').hidden=mode!=='custom';
+  const single=mode==='single',fields=$('start').elements;
+  $('quantity').hidden=$('pace').hidden=single;
+  fields.count.value=single?1:32;fields.rate.value=single?1:5;
+  $('preset').textContent=single?'Use demo payment':'Use demo cohort';
+  $('submitReplay').textContent=single?'Replay payment':'Start batch';
+}
+for(const id of ['single','batch','custom'])$(id).onclick=()=>switchMode(id);
+function replaySpec(){
+  const f=$('start').elements;
+  return {split:f.split.value,offset:Number(f.offset.value),count:Number(f.count.value),rate:Number(f.rate.value)};
+}
+$('start').oninput=invalidatePreview;
+$('preview').onclick=async()=>{
+  if(!$('start').reportValidity())return;
+  invalidatePreview();
+  const seq=previewVersion,spec=replaySpec();
+  $('sample').textContent='Reading the canonical split...';
+  try{
+    const row=await api('/preview','POST',spec);
+    if(seq!==previewVersion)return;
+    $('sample').replaceChildren(node('b',row.transaction_id+' / '+fmt(row.amount)+' units'),
+      node('p','First payment at '+fmt(row.event_time_s)+' s. Selected offsets '+fmt(spec.offset)+' through '+fmt(row.last_offset)+' of '+fmt(row.size)+' rows.'));
+  }catch(e){if(seq===previewVersion){$('sample').replaceChildren();message(e.message)}}
+};
+$('preset').onclick=()=>{
+  const f=$('start').elements;
+  f.split.value='val';f.offset.value=mode==='single'?746:0;
+  if(mode==='batch'){f.count.value=1024;f.rate.value=25}
+  $('preview').click();
+};
+$('start').onsubmit=e=>{e.preventDefault();invalidatePreview();command('',replaySpec())};
+function clearPayment(){
+  paymentKey=paymentBody=null;
+  $('receipt').hidden=true;$('payment').hidden=false;
+  $('paymentFacts').replaceChildren();$('result').textContent='';message('');
+}
+$('another').onclick=clearPayment;
+$('payment').oninput=clearPayment;
+async function pay(){
+  const session=user;
+  if(!paymentKey){
+    paymentBody=Object.fromEntries(new FormData($('payment')));
+    for(const key of ['step','amount','orig_balance_before'])paymentBody[key]=Number(paymentBody[key]);
+    paymentKey=crypto.randomUUID();
+  }
+  const key=paymentKey;
+  $('scorePayment').disabled=$('resend').disabled=$('another').disabled=true;
+  message('');
+  $('scorePayment').textContent='Scoring...';
+  try{
+    const r=await api('/paysim','POST',paymentBody,key);
+    if(session!==user||paymentKey!==key)return;
+    $('payment').hidden=true;$('receipt').hidden=false;
+    $('result').textContent=r.decision+' / '+percent(r.fraud_probability)+' predicted risk';
+    facts('paymentFacts',{'Result':r.idempotent_replay?'Original decision returned':'New payment saved',
+      'Transaction':r.transaction_id,'Amount':fmt(paymentBody.amount),'Operation':paymentBody.type,
+      'Model':r.model_version,'Policy':r.policy_version,'Feature source':r.feature_source,
+      'Scored':new Date(r.scored_at).toLocaleString()});
+  }catch(e){if(user===session)message(e.message)}
+  finally{$('scorePayment').textContent='Score payment';$('scorePayment').disabled=$('resend').disabled=$('another').disabled=false}
+}
+$('payment').onsubmit=e=>{e.preventDefault();pay()};
+$('resend').onclick=pay;
+function enableRetry(e){
+  $('retry').hidden=user.role==='viewer';$('retry').disabled=false;
+  $('retryMessage').textContent='';$('retryMessage').style.color='';
+  const path='/scenarios/'+e.scenario_id+'/transactions/'+encodeURIComponent(e.transaction_id)+'/retry';
+  $('retry').onclick=async()=>{
+    if(retryAttempt?.path!==path)retryAttempt={path,key:crypto.randomUUID()};
+    const attempt=retryAttempt;
+    $('retry').disabled=true;$('retryMessage').textContent='';
+    try{
+      const result=await api(path,'POST',undefined,attempt.key);
+      if(retryAttempt!==attempt)return;
+      retryAttempt=null;
+      $('retryMessage').style.color='#086958';
+      $('retryMessage').textContent='Original '+result.decision+' returned. One duplicate recorded, no additional score.';
+    }catch(err){if(retryAttempt===attempt)$('retryMessage').textContent=err.message}
+    finally{$('retry').disabled=false}
+  };
+}
+switchMode('single');
+
 $('change').onclick=()=>command('/'+job.scenario_id+'/'+$('change').textContent.toLowerCase(),{revision:job.revision});
 $('refresh').onclick=()=>recent(job?.scenario_id).catch(problem);
 $('recent').onchange=e=>openJob(e.target.value).catch(problem);

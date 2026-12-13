@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections import deque
+from datetime import timedelta
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -13,7 +14,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from riskstream.api.dependencies import get_service
 from riskstream.api.errors import AppError
+from riskstream.api.routes.scoring import retry_ieee, score
+from riskstream.api.schemas.common import IDENTIFIER
+from riskstream.api.schemas.scoring import (
+    DestType,
+    IEEEReplayRequest,
+    ScoreRequest,
+    ScoreResponse,
+    TransactionType,
+)
+from riskstream.api.security import Principal
+from riskstream.api.timeline import Trace
 from riskstream.console.access import (
     COOKIE,
     LIFETIME,
@@ -28,6 +41,8 @@ from riskstream.console.journal import digest, emit, scoped, snapshot
 from riskstream.console.runner import validate_range
 from riskstream.storage.database import utc, utcnow
 from riskstream.storage.models import ConsoleEvent, ConsoleJob, ConsoleSession
+from riskstream.storage.repositories import ieee_replay
+from riskstream.streaming.ieee_replay import payments
 
 router = APIRouter(prefix="/v1/console", tags=["console"])
 Viewer = Annotated[Identity, Depends(identity)]
@@ -86,6 +101,72 @@ def logout(request: Request, response: Response, user: Viewer):
     response.delete_cookie(COOKIE, path="/v1/console")
 
 
+@router.post("/preview")
+def preview(body: Replay, user: Presenter):
+    """Read only the first canonical payment. Never send features or ground truth."""
+    try:
+        size = validate_range(body.model_dump())
+        first = next(iter(payments("preview", body.split, body.offset, 1)))
+    except ValueError as exc:
+        raise AppError(422, "invalid_range", str(exc)) from exc
+    except (OSError, StopIteration) as exc:
+        raise AppError(503, "source_unavailable", "Canonical split unavailable") from exc
+    return dict(size=size, transaction_id=first.transaction_id, amount=first.fields["amount"],
+                event_time_s=first.fields["event_time_s"], last_offset=body.offset + body.count - 1)
+
+
+class Payment(Body):
+    step: int = Field(ge=1, le=744)
+    type: TransactionType
+    amount: float = Field(gt=0, le=100_000_000, allow_inf_nan=False)
+    orig_balance_before: float = Field(ge=0, le=1e12, allow_inf_nan=False)
+    orig_account_id: str = Field(pattern=IDENTIFIER)
+    dest_account_id: str = Field(pattern=IDENTIFIER)
+    dest_type: DestType
+
+
+@router.post("/paysim", response_model=ScoreResponse)
+def simulate(request: Request, response: Response, body: Payment, user: Presenter, key: Key):
+    """Use the PaySim service and its persistent idempotency check with isolated demo IDs."""
+    if body.orig_account_id == body.dest_account_id:
+        raise AppError(422, "same_account", "Choose different sender and recipient accounts")
+    prefix = "sim_" + digest(user.owner)[:16] + "_"
+    payment = ScoreRequest(
+        transaction_id=prefix + digest(key)[:32],
+        timestamp=request.app.state.cfg.simulation_epoch + timedelta(hours=body.step - 1),
+        orig_account_id=prefix + digest(body.orig_account_id)[:32],
+        dest_account_id=prefix + digest(body.dest_account_id)[:32],
+        type=body.type, amount=body.amount, orig_balance_before=body.orig_balance_before, dest_type=body.dest_type,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    actor = Principal("console." + digest(user.owner)[:32], frozenset(), None)
+    return score(payment, response, actor, get_service(request))
+
+
+@router.post("/scenarios/{scenario}/transactions/{tid}/retry")
+def retry(request: Request, scenario: str, tid: str, user: Presenter, key: Key):
+    """Retry a committed payment at the scoring boundary without publishing a new payment."""
+    if "X-IEEE-Delivery" in request.headers:
+        raise AppError(422, "invalid_delivery", "Only HTTP retries are supported")
+    with sessions(request).begin() as s:
+        scoped(s, scenario, user.owner, lock=True)
+        command = digest(f"retry/{scenario}/{key}")
+        prior = s.scalar(select(ConsoleEvent).filter_by(command=command))
+        if prior:
+            if prior.payload["transaction_id"] != tid:
+                raise AppError(409, "key_conflict", "This key already retried another payment")
+            return prior.payload["details"]
+        row = ieee_replay.lookup(s, scenario, tid)
+        if row is None:
+            raise AppError(404, "payment_missing", "Select a committed payment in this scenario")
+        payment = IEEEReplayRequest(scenario_id=scenario, transaction_id=tid, fields=row.fields)
+        fingerprint = ieee_replay.fingerprint(payment.fields)
+        trace = Trace(request, payment, "console." + user.owner)
+        trace.attempt_id = uuid4().hex
+        stored = retry_ieee(s, row, fingerprint, trace, command=command)
+        return stored.model_dump(include={"model_version", "policy_version", "fraud_probability", "decision", "role"})
+
+
 @router.post("/scenarios", status_code=202)
 def create(request: Request, body: Replay, user: Presenter, key: Key):
     factory = sessions(request)
@@ -101,7 +182,7 @@ def create(request: Request, body: Replay, user: Presenter, key: Key):
     try:
         validate_range(spec)
     except ValueError as exc:
-        raise AppError(422, "invalid_range", "Range exceeds the canonical split") from exc
+        raise AppError(422, "invalid_range", str(exc)) from exc
     except OSError as exc:
         raise AppError(503, "source_unavailable", "Canonical split unavailable") from exc
     try:

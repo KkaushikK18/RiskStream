@@ -140,3 +140,38 @@ def test_restart_and_failed_ack(console):
     assert Runner(factory, prod).tick()
     assert [json.loads(record[2])["payment"]["transaction_id"] for record in prod.sent] == ["p0", "p1"]
     assert c.get(path).json()["state"] == "draining"
+
+
+def test_payment_simulator(console):
+    c = console
+    h = pair(c)
+    path = ROOT + "/paysim"
+    payment = dict(step=12, amount=4500, orig_balance_before=5000, type="TRANSFER",
+                   orig_account_id="sender", dest_account_id="receiver", dest_type="CUSTOMER")
+    assert c.post(path, json=payment, headers=ORIGIN).status_code == 403
+    for invalid in [{"step": 0}, {"amount": -1}, {"dest_account_id": "sender"}, {"is_fraud": 1}]:
+        assert c.post(path, json=payment | invalid, headers=h).status_code == 422
+    first = c.post(path, json=payment, headers=h)
+    assert first.status_code == 201, first.text
+    again = c.post(path, json=payment, headers=h)
+    assert again.status_code == 200 and again.json()["idempotent_replay"]
+    assert again.json()["transaction_id"] == first.json()["transaction_id"]
+    assert c.post(path, json=payment | {"amount": 2}, headers=h).status_code == 409
+    assert c.get(JOBS).json() == []
+    assert c.post(ROOT + "/preview", json=SPEC | {"fields": {}}, headers=h).status_code == 422
+    assert c.post(ROOT + "/preview", json=SPEC | {"split": "train"}, headers=h).status_code == 422
+    other = c.post(path, json=payment, headers=pair(c, "other"))
+    assert other.status_code == 201 and other.json()["transaction_id"] != first.json()["transaction_id"]
+    h = pair(c, viewer=True)
+    assert c.post(path, json=payment, headers=h).status_code == 403
+    assert c.post(ROOT + "/preview", json=SPEC, headers=h).status_code == 403
+    assert c.post(JOBS + "/unknown/transactions/x/retry", headers=h).status_code == 403
+
+
+def test_simulator_scope(console):
+    c = console
+    h = pair(c)
+    sid = c.post(JOBS, json=SPEC, headers=h).json()["scenario_id"]
+    retry = f"{JOBS}/{sid}/transactions/x/retry"
+    assert c.post(retry, headers=h).status_code == 404
+    assert c.post(retry, headers=pair(c, "other")).json()["error"]["code"] == "scenario_not_found"

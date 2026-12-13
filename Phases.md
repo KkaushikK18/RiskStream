@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.3 command centre](docs/phase_8_5_3.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.4 transaction simulator](docs/phase_8_5_4.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1322,8 +1322,12 @@ Migration 0008 and the local runner support IEEE-CIS replay.
 **8.5.3 complete.** The [operations command centre](docs/phase_8_5_3.md) adds
 scenario totals, live pipeline progress, a risk histogram, a decision inspector and health checks.
 
-**Next, 8.5.4** adds the transaction simulator. Later stages cover the
-trace, explanations, policy lab, cases, clock, performance, drift, releases,
+**8.5.4 complete.** The [transaction simulator](docs/phase_8_5_4.md) previews canonical
+IEEE-CIS rows, replays one payment or a batch, demonstrates duplicate handling and
+scores custom PaySim payments separately.
+
+**Next, 8.5.5** connects the transaction lifecycle view to the stored trace and retry history.
+Later stages cover explanations, policy lab, cases, clock, performance, drift, releases,
 guided mode and browser verification. Phase 9 follows the console integration tests.
 
 ---

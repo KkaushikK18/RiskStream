@@ -6,7 +6,7 @@ runs inside FastAPI with no separate frontend server or external assets.
 ## Capstone walkthrough
 
 1. Pair a presenter at [the console](http://127.0.0.1:8000/console).
-2. Choose **New replay**, validation, offset 0, 100 payments at 2 per second.
+2. Choose **Transaction simulator** then **Batch**, validation, offset 0, 100 payments at 2 per second.
    This is historical IEEE-CIS data processed by the live stack.
 3. Pause while payments are moving. In-flight scores and deliveries can still finish.
    Explain the difference between published payments, committed decisions and relayed results.

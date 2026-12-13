@@ -43,10 +43,15 @@ def ieee_input_fields(_: Principal = Depends(require_role("scorer")),
     return list(runtime.ieee_features.input_names)
 
 
-def _stored_ieee(row: IEEEReplayRow, digest: str) -> IEEEReplayResponse:
+def retry_ieee(session, row: IEEEReplayRow, digest: str, trace: Trace, *, command=None) -> IEEEReplayResponse:
+    """Return the immutable original and record one accepted retry in the caller's transaction."""
     if row.request_sha256 != digest:
         raise AppError(409, "transaction_id_conflict", "Different fields already recorded for this scenario and ID")
-    return IEEEReplayResponse(**(row.result | {"idempotent_replay": True}))
+    stored = IEEEReplayResponse(**(row.result | {"idempotent_replay": True}))
+    record_decision(session, row.scenario_id, row.transaction_id, digest, stored.model_dump(mode="json"),
+                    True, trace.attempt_id, row.event_time_s, command=command)
+    trace.save(session, retry=True)
+    return stored
 
 
 @router.post("/ieee-cis/score", status_code=201, responses={200: {"model": IEEEReplayResponse}, **ERRORS})
@@ -66,11 +71,7 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
         previous = ieee_replay.lookup(session, req.scenario_id, req.transaction_id)
         if previous is not None:
             response.status_code = 200
-            stored = _stored_ieee(previous, digest)
-            record_decision(session, req.scenario_id, req.transaction_id, digest, stored.model_dump(mode="json"),
-                            True, trace.attempt_id, req.fields["event_time_s"])
-            trace.save(session, retry=True)
-            return stored
+            return retry_ieee(session, previous, digest, trace)
 
     runtime = ieee_runtime(request)
     rollout = request.app.state.rollouts.get("ieee_cis")
@@ -84,11 +85,7 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
             if previous is None:
                 raise AppError(503, "service_unavailable", "Concurrent result unavailable")
             response.status_code = 200
-            stored = _stored_ieee(previous, digest)
-            record_decision(session, req.scenario_id, req.transaction_id, digest, stored.model_dump(mode="json"),
-                            True, trace.attempt_id, req.fields["event_time_s"])
-            trace.save(session, retry=True)
-            return stored
+            return retry_ieee(session, previous, digest, trace)
         record_decision(session, req.scenario_id, req.transaction_id, digest, result.model_dump(mode="json"),
                         False, trace.attempt_id, req.fields["event_time_s"])
         trace.save(session)

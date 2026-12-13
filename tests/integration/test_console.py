@@ -91,3 +91,36 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     assert sum(e["kind"] == "outcome_received" for e in rows) == clock["observed"]
     assert all("is_fraud" not in e["details"] for e in rows if e["kind"] != "outcome_received")
     assert len({e["trace_id"] for e in rows if e["kind"] == "decision_committed"}) == 32
+
+    single = {"split": "val", "offset": 746, "count": 1, "rate": 1}
+    preview = "/v1/console/preview"
+    info = client.post(preview, headers=headers, json=single).raise_for_status().json()
+    assert info["transaction_id"] == "ieee_3405305"
+    assert info["amount"] == pytest.approx(134.95)
+    assert set(info) == {"size", "transaction_id", "amount", "event_time_s", "last_offset"}
+    for endpoint in (preview, root):
+        bad = client.post(endpoint, headers=headers | {"Idempotency-Key": "invalid-range"},
+                          json=single | {"offset": info["size"]})
+        assert bad.status_code == 422, bad.text
+    headers["Idempotency-Key"] = "single-row"
+    one = client.post(root, headers=headers, json=single).raise_for_status().json()
+    single_path = root + "/" + one["scenario_id"]
+    assert runner.tick()
+    source = consumer(KAFKA, cfg, group, "console")
+    source.subscribe([cfg.topic_ingested])
+    run = ConsumerRunner(source, worker, DeadLetterPublisher(prod, cfg.topic_dlq, worker.name, group), cfg)
+    assert run.run(max_messages=1, idle_exit_s=15)["applied"] == 1
+    assert OutboxRelay(postgres_engine, prod, cfg).publish_batch()["published"] == 1
+    before = client.get(single_path + "/overview").raise_for_status().json()
+    assert before["job"]["state"] == "completed"
+    original = before["recent"][0]
+    assert original["transaction_id"] == info["transaction_id"]
+    retry = single_path + "/transactions/" + info["transaction_id"] + "/retry"
+    for _ in range(2):
+        assert client.post(retry, headers=headers).raise_for_status().json() == original["details"]
+    after = client.get(single_path + "/overview").raise_for_status().json()
+    assert after["job"]["counters"] == dict(published=1, committed=1, relayed=1, duplicates=1, relay_failures=0)
+    assert before["totals"] == after["totals"]
+    assert client.post(single_path + "/transactions/another/retry", headers=headers).status_code == 409
+    assert client.post(retry, headers=headers | {"X-IEEE-Delivery": "fake"}).status_code == 422
+    assert OutboxRelay(postgres_engine, prod, cfg).publish_batch()["published"] == 0

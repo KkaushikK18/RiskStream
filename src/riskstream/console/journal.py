@@ -43,7 +43,7 @@ def progress(job, field, count=1):
         job.state = "completed" if job.counters["relayed"] == job.spec["count"] else "draining"
 
 
-def decision(s, scenario, tid, request_digest, result, duplicate, attempt, event_time_s):
+def decision(s, scenario, tid, request_digest, result, duplicate, attempt, event_time_s, *, command=None):
     if not scenario.startswith("cs_"):
         return
     job = s.get(ConsoleJob, scenario, with_for_update=True)
@@ -54,7 +54,7 @@ def decision(s, scenario, tid, request_digest, result, duplicate, attempt, event
         raise AppError(409, "scenario_conflict", "Payment does not match this replay")
     progress(job, "duplicates" if duplicate else "committed")
     fields = ("model_version", "policy_version", "fraud_probability", "decision", "role")
-    emit(s, job, "duplicate" if duplicate else "decision_committed", tid, attempt=attempt,
+    emit(s, job, "duplicate" if duplicate else "decision_committed", tid, attempt=attempt, command=command,
          event_time_s=event_time_s, details={k: result[k] for k in fields})
 
 
