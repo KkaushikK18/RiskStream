@@ -637,6 +637,7 @@ def build_parser() -> argparse.ArgumentParser:
     pairing = sub.add_parser("console-pair", help="Issue a single-use console pairing code")
     pairing.add_argument("--owner", required=True)
     pairing.add_argument("--viewer", action="store_true")
+    pairing.add_argument("--analyst", help="Grant investigation access under this analyst ID")
     pairing.set_defaults(func=pair)
     sub.add_parser("run-console", help="Run the durable IEEE replay producer").set_defaults(func=run_console)
     return p

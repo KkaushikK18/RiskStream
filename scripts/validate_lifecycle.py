@@ -24,15 +24,15 @@ CHECKS = [
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--console", action="store_true", help="Run the Phase 8.5.7 console checks instead")
+    mode.add_argument("--console", action="store_true", help="Run the Phase 8.5.8 console checks instead")
     mode.add_argument("--release", action="store_true", help="Run the Phase 8 release checks instead")
     args = parser.parse_args()
     checks = ["tests/api/test_release.py", "tests/integration/test_release.py"] if args.release else CHECKS
     phase = "phase_8" if args.release else "phase_7_5_10"
     if args.console:
-        checks = ["tests/api/test_policy_lab.py", "tests/api/test_explanation.py", "tests/api/test_console.py", "tests/integration/test_console.py",
+        checks = ["tests/api/test_cases.py", "tests/api/test_policy_lab.py", "tests/api/test_explanation.py", "tests/api/test_console.py", "tests/integration/test_console.py",
                   "tests/integration/test_postgres.py::test_schema_matches_models"]
-        phase = "phase_8_5_7"
+        phase = "phase_8_5_8"
     settings = Settings()
     if not settings.admin_database_url or not settings.redis_url:
         raise SystemExit("Set the local migration database and Redis URLs in .env first")

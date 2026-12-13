@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.7 interactive policy lab](docs/phase_8_5_7.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.8 investigation and case management](docs/phase_8_5_8.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1335,7 +1335,11 @@ IEEE-CIS score, show signed TreeSHAP contributions and explain the stored policy
 **8.5.7 complete.** The [interactive policy lab](docs/phase_8_5_7.md) compares a pinned
 payment and a fixed cohort under alternative thresholds, staffing and review cost assumptions.
 
-**Next, 8.5.8** adds case assignment, resolution, reopening and audit history.
+**8.5.8 complete.** The [investigation queue](docs/phase_8_5_8.md) covers every
+committed IEEE-CIS REVIEW in the selected console scenario. Named analysts can
+claim, annotate, release, resolve and reopen cases with revision checks.
+
+**Next, 8.5.9** introduces simulation clock controls for delayed outcomes.
 Later stages cover the clock, performance, drift, releases,
 guided mode and browser verification. Phase 9 follows the console integration tests.
 

@@ -178,7 +178,7 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
     cfg, _, tag = broker_env
     sessions = session_factory(postgres_engine)
     with sessions.begin() as s:
-        code = issue(s, "policy-lab", False)
+        code = issue(s, "policy-lab", False, "demo-analyst")
     origin = {"Origin": str(client.base_url).rstrip("/")}
     login = client.post("/v1/console/session", headers=origin, json={"code": code}).raise_for_status()
     headers = origin | {"X-CSRF-Token": login.json()["csrf"], "Idempotency-Key": "demo-cohort"}
@@ -218,5 +218,18 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
         assert result["proposed"]["overflow"] == max(0, count - 30)
         assert result["identity"]["policy_version"] == trace["trace"]["prediction"]["policy_version"]
         assert "is_fraud" not in str(result)
+    assert client.get(path + "/overview").json() == before
+    queue = client.get(path + "/cases").raise_for_status().json()
+    assert len(queue["items"]) == 24
+    assert "ieee_3405305" in {i["transaction_id"] for i in queue["items"]}
+    case = path + "/cases/ieee_3405305"
+    for rev, action in enumerate(["claim", "note", "resolve", "reopen"]):
+        payload = dict(revision=rev, action=action, note="Review recorded evidence")
+        if action == "resolve":
+            payload["resolution"] = "inconclusive"
+        updated = client.post(case, headers=headers, json=payload).raise_for_status().json()
+        assert updated["revision"] == rev + 1
+        assert client.post(case, headers=headers, json=payload).status_code == 409
+    assert client.get(case).json()["history"][2]["resolution"] == "inconclusive"
     assert client.get(path + "/overview").json() == before
     assert client.get(target + "/lifecycle").json() == trace

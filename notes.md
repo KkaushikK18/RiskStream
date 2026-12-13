@@ -1067,21 +1067,21 @@ You can perform this entire demonstration through the frontend without modifying
 |8.5.5|Transaction Lifecycle Visualization|✅ Complete|
 |8.5.6|Explainable AI|✅ Complete|
 |8.5.7|Interactive Policy Simulation|✅ Complete|
-|**8.5.8**|**Investigation and Case Management**|Next|
-|8.5.9|Simulation Clock|Pending|
+|8.5.8|Investigation and Case Management|Complete|
+|8.5.9|Simulation Clock|Next|
 |8.5.10|Performance Monitoring|Pending|
 |8.5.11|Drift Monitoring|Pending|
 |8.5.12|Model Release and Governance|Pending|
 |8.5.13|Guided Demonstration Mode|Pending|
 |8.5.14|Complete Console Integration Testing|Pending|
 
-# Next — Phase 8.5.8: Investigation and Case Management
+# Phase 8.5.8 Investigation and Case Management (complete)
 
-There is currently one important question remaining in your transaction journey.
+The analyst workflow now answers a question about the original policy.
 
 **What happens after the system sends a transaction for manual review?**
 
-The next phase will introduce the human fraud analyst into the workflow.
+Each committed IEEE-CIS REVIEW enters the scenario investigation queue.
 
 ```
 Suspicious transaction
@@ -1101,6 +1101,8 @@ Suspicious transaction
       Audit history
 ```
 
-This will introduce human-in-the-loop fraud investigation, including case assignment, resolution, reopening and historical accountability.
+A named analyst can claim a case, record evidence, release it for another analyst, resolve it or reopen it. Each change adds a revision to the audit history.
 
-Your existing project now demonstrates prediction, explainability, transactional reliability, financial decision optimization and interactive operational simulation. The next phase will connect those capabilities to human investigation.
+The 1,024-payment validation replay produced 24 review cases. Open the investigation queue and select ieee_3405305 to follow the [demonstration guide](docs/phase_8_5_8.md).
+
+Phase 8.5.9 will add simulation clock controls. Analyst findings and delayed outcomes stay separate.

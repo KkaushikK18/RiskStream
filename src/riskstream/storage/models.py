@@ -303,7 +303,23 @@ class ConsoleItem(Base):
     digest: Mapped[str] = mapped_column(String(64))
 
 
+class CaseEvent(Base):
+    """One immutable revision per action. Unclaimed reviews start at revision zero."""
+
+    __tablename__ = "case_events"
+    scenario_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    transaction_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(16))
+    assignee: Mapped[str | None] = mapped_column(String(64))
+    resolution: Mapped[str | None] = mapped_column(String(16))
+    note: Mapped[str] = mapped_column(String(1000))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ConsoleSession(Base):
+    analyst: Mapped[str | None] = mapped_column(String(64))
     __tablename__ = "console_sessions"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     owner: Mapped[str] = mapped_column(String(64))

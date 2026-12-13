@@ -18,6 +18,7 @@ from scripts.audit_ieee_serving import POLICY, VERSION
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner", default="demo")
+    parser.add_argument("--analyst", default="demo-analyst", help="Named analyst for the local demonstration")
     parser.add_argument("--check", action="store_true", help="Check configuration without starting services")
     args = parser.parse_args()
     local = "http://127.0.0.1:8000"
@@ -31,7 +32,7 @@ def main():
     ApiKeyAuthenticator(settings.api_keys).authenticate(settings.worker_api_key, "scorer")
     engine = create_engine(settings.database_url)
     with engine.connect() as conn:
-        conn.execute(text("SELECT cursor FROM console_jobs LIMIT 1"))
+        conn.execute(text("SELECT analyst FROM console_sessions LIMIT 1"))
     engine.dispose()
     if args.check:
         from riskstream.config import AppConfig
@@ -73,7 +74,7 @@ def main():
         start("run-scoring-worker", "--dataset", "ieee_cis")
         start("run-relay")
         start("run-console")
-        subprocess.run([*cli, "console-pair", "--owner", args.owner], cwd=PROJECT_ROOT, env=env, check=True)
+        subprocess.run([*cli, "console-pair", "--owner", args.owner, "--analyst", args.analyst], cwd=PROJECT_ROOT, env=env, check=True)
         print(f"Open {local}/console in this browser. Press Ctrl+C to stop.", flush=True)
         while True:
             healthy()

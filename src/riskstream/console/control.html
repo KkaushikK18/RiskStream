@@ -133,6 +133,13 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #labMatrix .moved{color:#864715;background:#fff2dd;font-weight:bold}#labNote,#labCost,#labVersions{margin:10px 0}
 @media(max-width:660px){.labPair{gap:12px}#lab input[type=number]{width:100%;float:none;display:block;margin:5px 0}
 #lab .labPair label{display:block}#lab th,#lab td{padding:6px 4px}#lab table{font-size:12px}#viewMode{gap:5px;flex-wrap:wrap}}
+#cases{margin-bottom:16px;border-left:4px solid #c58b32}
+#cases .scroll{max-height:340px}#casePanel>*+*{margin-top:14px}
+#casePanel textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid #adc6c1;border-radius:7px;font:inherit;margin:6px 0 10px}
+#caseHistory li{display:block;border-left:3px solid #91c7bc;padding:10px 14px}
+#caseHistory p{white-space:pre-wrap;margin-top:5px}
+#caseHistory time{display:block;font-size:12px;color:#506775}
+#caseSummary{background:#eef7f4;border-radius:8px;padding:12px;overflow-wrap:anywhere}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -147,7 +154,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <p>Enter the one-time code from the launcher. Codes expire after two minutes.</p>
 <label>Pairing code<input id="code" type="password" required autocomplete="off" minlength="32" maxlength="100"></label>
 <button class="primary">Connect &rarr;</button>
-<details><summary>Need a fresh code?</summary><code>python -m riskstream.cli console-pair --owner demo</code></details></form>
+<details><summary>Need a fresh code?</summary><code>python -m riskstream.cli console-pair --owner demo --analyst demo-analyst</code></details></form>
 </section>
 <div id="desk" hidden>
 <nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><span id="account"></span><button id="logout">Sign out</button></nav>
@@ -196,6 +203,17 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <details><summary>Scenario details</summary><code id="job"></code></details>
 </div></section>
 <div id="stats"></div>
+<section id="cases" hidden>
+<div class="row"><div><small>MANUAL REVIEW</small><h2>Investigation queue</h2></div>
+<button id="showCases" aria-expanded="false" aria-controls="queueBody">View cases</button></div>
+<div id="queueBody" hidden>
+<div class="row"><p>All REVIEW payments in this scenario, highest risk first.</p>
+<div class="row"><select id="caseFilter" aria-label="Case status"><option value="all">All cases</option>
+<option value="open">Open</option><option value="assigned">Assigned</option><option value="resolved">Resolved</option></select>
+<button id="queueRefresh">Refresh queue</button></div></div>
+<div class="scroll"><table><thead><tr><th>Payment</th><th>Risk</th><th>Status</th><th>Analyst</th><th>Finding</th></tr></thead><tbody id="caseRows"></tbody></table></div>
+<div class="row"><p id="queueStatus" role="status"></p><div class="row"><button id="casePrev">Previous cases</button><button id="caseNext">Next cases</button></div></div>
+</div></section>
 <div class="grid">
 <section id="activity"><div class="row"><h2>Transaction activity</h2>
 <select id="filter" aria-label="Filter decisions"><option value="">All decisions</option><option>APPROVE</option><option>REVIEW</option><option>DECLINE</option></select></div>
@@ -220,7 +238,22 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <div class="evidence">
 <div class="row" id="viewMode" hidden><button id="journeyMode" aria-pressed="true">Lifecycle</button>
 <button id="explainMode" aria-pressed="false">Explain decision</button>
-<button id="labMode" aria-pressed="false">Policy lab</button></div>
+<button id="labMode" aria-pressed="false">Policy lab</button>
+<button id="caseMode" hidden aria-pressed="false">Investigation</button></div>
+<div id="casePanel" hidden>
+<div class="row"><div><small>MANUAL REVIEW</small><h2 id="caseHeading" tabindex="-1">Investigation</h2></div>
+<button id="caseRefresh">Refresh case</button></div>
+<p>Check Lifecycle and Explain decision for evidence. Analyst findings leave the recorded decision and outcome unchanged.</p>
+<div id="caseSummary"></div>
+<p role="status" id="caseMessage"></p>
+<form id="caseForm" hidden>
+<label>Evidence or reason<textarea id="caseNote" maxlength="1000" rows="3" required placeholder="Record your reasoning. Omit personal data."></textarea></label>
+<div class="row"><select aria-label="Case action" id="caseAction"></select>
+<select aria-label="Analyst finding" id="finding" hidden><option value="">Select a finding</option><option value="fraud">Fraud suspected</option><option value="legitimate">Likely legitimate</option><option value="inconclusive">Inconclusive</option></select>
+<button class="primary" id="caseSave">Save action</button></div>
+</form>
+<h2>Audit history</h2><ol id="caseHistory"></ol>
+</div>
 <div id="lab" hidden>
 <div class="row"><div><small>SIMULATION ONLY</small><h2 id="labTitle" tabindex="-1">What if the policy changed?</h2></div>
 <button id="labRestore">Restore original</button></div>
@@ -314,6 +347,99 @@ const journey=[
 const friendly=id=>journey.find(row=>row[0]===id)?.[1]||id.replaceAll('_',' ');
 const stamp=at=>at?new Date(at).toISOString().replace('T',' ').replace('Z',' UTC'):'Not recorded';
 let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=0,stages=[];
+let queueVersion=0,caseVersion=0,pageOffset=0,caseRecord=null;
+const casePath=()=>'/scenarios/'+job.scenario_id+'/cases';
+async function loadQueue(offset=pageOffset){
+  if(!job||$('queueBody').hidden)return;
+  const version=++queueVersion;
+  pageOffset=offset;
+  $('caseRows').replaceChildren();
+  $('casePrev').disabled=$('caseNext').disabled=true;
+  $('queueStatus').textContent='Checking reviews...';
+  try{
+    const page=await api(casePath()+'?status='+$('caseFilter').value+'&offset='+offset);
+    if(version!==queueVersion)return;
+    for(const c of page.items){
+      const tr=node('tr',''),b=node('button',c.transaction_id);
+      b.onclick=()=>inspect({scenario_id:job.scenario_id,transaction_id:c.transaction_id,openCase:true});
+      for(const item of [b,percent(c.risk),c.status,c.assignee||'Unassigned',c.resolution||'-']){
+        const td=node('td','');td.append(item);tr.append(td);
+      }
+      $('caseRows').append(tr);
+    }
+    $('casePrev').disabled=!offset;$('caseNext').disabled=!page.more;
+    $('queueStatus').textContent=(page.items.length?'Cases '+(offset+1)+' to '+(offset+page.items.length):'No matching cases')+
+      ' / Updated '+new Date().toLocaleTimeString();
+  }catch(err){if(version===queueVersion)$('queueStatus').textContent=err.message}
+}
+$('showCases').onclick=()=>{
+  $('queueBody').hidden=!$('queueBody').hidden;
+  $('showCases').setAttribute('aria-expanded',String(!$('queueBody').hidden));
+  $('showCases').textContent=$('queueBody').hidden?'View cases':'Hide cases';
+  loadQueue(0);
+};
+$('caseFilter').onchange=()=>loadQueue(0);
+$('casePrev').onclick=()=>loadQueue(pageOffset-25);
+$('caseNext').onclick=()=>loadQueue(pageOffset+25);
+$('queueRefresh').onclick=()=>loadQueue();
+function hideCase(){
+  $('casePanel').hidden=true;$('caseMode').setAttribute('aria-pressed','false');
+}
+$('caseMode').onclick=()=>{
+  stopWalk();$('journeyView').hidden=$('explanation').hidden=$('lab').hidden=true;
+  for(const id of ['journeyMode','explainMode','labMode'])$(id).setAttribute('aria-pressed','false');
+  $('caseMode').setAttribute('aria-pressed','true');$('casePanel').hidden=false;
+  $('caseHeading').focus({preventScroll:true});
+  if(!caseRecord)loadCase();
+};
+$('caseRefresh').onclick=()=>loadCase();
+$('caseAction').onchange=()=>{
+  $('finding').hidden=$('caseAction').value!=='resolve';
+  $('finding').required=!$('finding').hidden;$('finding').value='';
+};
+function showCase(c){
+  caseRecord=c;
+  $('caseSummary').textContent=[c.status.toUpperCase(),c.assignee||'Unassigned',c.resolution,'Revision '+c.revision].filter(Boolean).join(' / ');
+  $('caseHistory').replaceChildren(...c.history.slice().reverse().map(e=>{
+    const li=node('li','');
+    li.append(node('b','#'+e.revision+' / '+e.actor+' / '+e.action+(e.resolution?' / '+e.resolution:'')),
+      node('time',new Date(e.recorded_at).toLocaleString()),node('p',e.note));return li;
+  }));
+  if(!c.history.length)$('caseHistory').append(node('li','No analyst actions yet.'));
+  const actions=c.status==='open'?{claim:'Assign to me'}:c.status==='resolved'?{reopen:'Reopen and assign to me'}:
+    c.assignee===user.analyst?{note:'Add note',resolve:'Resolve case',release:'Release assignment'}:{};
+  $('caseForm').hidden=!user.analyst||!Object.keys(actions).length;
+  $('caseAction').replaceChildren(...Object.entries(actions).map(([v,t])=>new Option(t,v)));
+  $('caseAction').onchange();
+  $('caseMessage').textContent=!user.analyst?'Read only. Pair with an analyst code to manage cases.':
+    $('caseForm').hidden?'Only the assigned analyst can update this case.':'Acting as '+user.analyst;
+}
+async function loadCase(body){
+  const version=++caseVersion;
+  $('caseRefresh').disabled=$('caseSave').disabled=$('caseNote').disabled=true;
+  $('caseMessage').textContent=body?'Saving...':'Checking history...';
+  try{
+    const c=await api(casePath()+'/'+encodeURIComponent(selectedTrace.transaction_id),body?'POST':'GET',body);
+    if(version!==caseVersion)return;
+    if(body){$('caseNote').value='';loadQueue()}
+    showCase(c);
+  }catch(err){
+    if(version!==caseVersion)return;
+    $('caseMessage').textContent=err.message+' Refresh case to verify the latest history.';
+    $('caseForm').hidden=true;
+  }finally{
+    if(version===caseVersion){
+      $('caseRefresh').disabled=$('caseNote').disabled=false;controls();
+    }
+  }
+}
+$('caseForm').onsubmit=e=>{
+  e.preventDefault();
+  const note=$('caseNote').value.trim(),action=$('caseAction').value;
+  if(!note){$('caseMessage').textContent='Enter evidence or a reason.';return}
+  if(!caseRecord||$('caseSave').disabled)return;
+  loadCase({revision:caseRecord.revision,action,note,resolution:action==='resolve'?$('finding').value:null});
+};
 function stopWalk(){
   clearInterval(walkTimer);walkTimer=null;$('playTrace').textContent='Play walkthrough';
 }
@@ -335,6 +461,7 @@ function clearLab(){
   for(const input of $('lab').querySelectorAll('input'))input.value=input.defaultValue;
 }
 $('labMode').onclick=()=>{
+  hideCase();
   stopWalk();$('journeyView').hidden=$('explanation').hidden=true;$('lab').hidden=false;
   for(const id of ['journeyMode','explainMode','labMode'])$(id).setAttribute('aria-pressed',String(id==='labMode'));
   $('labTitle').focus({preventScroll:true});
@@ -476,6 +603,7 @@ function renderLab(r){
 }
 
 function explanationView(on){
+  hideCase();
   $('lab').hidden=true;$('labMode').setAttribute('aria-pressed','false');
   $('journeyView').hidden=on;$('explanation').hidden=!on;
   $('journeyMode').setAttribute('aria-pressed',String(!on));
@@ -587,6 +715,9 @@ function renderDrivers(){
 }
 
 function clearTrace(){
+  caseVersion++;caseRecord=null;$('caseNote').value='';$('caseForm').hidden=true;
+  $('caseHistory').replaceChildren();$('caseSummary').textContent=$('caseMessage').textContent='';
+  $('caseRefresh').disabled=$('caseNote').disabled=false;
   clearLab();resetExplanation();
   stopWalk();clearTimeout(traceTimer);traceVersion++;selectedTrace=null;stages=[];
   $('lifeBody').hidden=true;$('retry').hidden=true;$('retry').onclick=null;
@@ -701,6 +832,8 @@ function renderTrace(info){
   selectedTrace.trace_id=info.trace_id;
   activePrediction=p;
   $('viewMode').hidden=!p;
+  $('caseMode').hidden=p?.decision!=='REVIEW';
+  if(selectedTrace.openCase&&!$('caseMode').hidden){selectedTrace.openCase=false;$('caseMode').click()}
   const focus=$('steps').contains(document.activeElement);
   stages=makeStages(info);
   $('lifeBody').hidden=false;
@@ -812,6 +945,8 @@ $('filter').onchange=activity;
 $('create').onclick=()=>$('setup').showModal();
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
 function resetView(){
+  queueVersion++;$('cases').hidden=$('queueBody').hidden=true;$('caseRows').replaceChildren();
+  $('caseFilter').value='all';$('showCases').textContent='View cases';$('showCases').setAttribute('aria-expanded','false');
   followScenario=null;job=null;clearTimeout(renderTimer);renderTimer=null;
   $('details').hidden=$('change').hidden=true;
   $('state').textContent='';$('status').textContent='No stream';
@@ -849,6 +984,7 @@ function problem(e){
   $('error').textContent=e.message;
 }
 function controls(){
+  $('caseSave').disabled=$('caseRefresh').disabled||source?.readyState!==1;
   $('submitReplay').disabled=busy;
   for(const id of ['single','batch','custom','preset','preview'])$(id).disabled=busy;
   $('start').setAttribute('aria-busy',String(busy));
@@ -889,7 +1025,7 @@ async function openJob(id,follow=false){
   const snap=await api('/scenarios/'+id+'/overview');
   if(n!==token)return;
   followScenario=follow?id:null;
-  $('lookup').hidden=false;data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
+  $('cases').hidden=$('lookup').hidden=false;data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
   paint();
   if(follow&&data.recent.length)followPayment(data.recent[0]);
   const stream=new EventSource(root+'/scenarios/'+id+'/events?after='+cursor);source=stream;
@@ -905,6 +1041,7 @@ async function openJob(id,follow=false){
     cursor=e.cursor;add(e);
     if(cursor>job.cursor){traceChanged(e);delta(e);Object.assign(job,{cursor,state:e.state,counters:e.counters,revision:e.revision});
       if(labBase&&e.kind==='decision_committed')labScope();
+      if(e.details?.decision==='REVIEW'&&!$('queueBody').hidden)$('queueStatus').textContent='New review available. Refresh queue.';
       if(!renderTimer)renderTimer=setTimeout(()=>{renderTimer=null;paint();draw()},150);
     }
   });

@@ -345,7 +345,7 @@ data/, reports/, models/, mlruns/   generated (git-ignored)
 | 7 | drift, delayed labels, retraining with Prefect, champion/challenger | done ([Phases.md](Phases.md#phase-7-learning-from-outcomes)) |
 | 7.5 | IEEE-CIS replay and transaction lifecycle | [end-to-end checks](docs/phase_7_5_10.md) complete |
 | 8 | shadow and canary deployment, rollback | done ([release procedure](docs/phase_8.md)) |
-| 8.5 | Interactive RiskStream Operations Console | [Interactive policy lab](docs/phase_8_5_7.md) ready, case management next |
+| 8.5 | Interactive RiskStream Operations Console | [Investigation and case management](docs/phase_8_5_8.md) ready, simulation clock next |
 | 9 | load testing, scaling, failure injection | pending |
 | 10 | cloud-ready, not cloud-deployed: Terraform checked with `terraform validate` (no credentials), cost estimate, architecture diagram, deploy/destroy runbook; `apply` is never run | pending |
 | 11 | CI/CD on GitHub Actions without AWS; deploy step written but manual and disabled; hardening | pending |
