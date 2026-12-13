@@ -752,3 +752,355 @@ rules engine (for example for blocklists) in front of the model.
 - **Files changed:** `src/riskstream/training/{compare.py,retrain.py}`, `src/riskstream/cli.py`, `configs/promotion.yaml`,
   `tests/model/test_compare.py`, `docs/decisions/0018-champion-challenger-promotion.md`, `Phases.md`, `README.md`,
   `notes.md`. Nothing committed. Stack: postgres, redis, redpanda, api running; the rest stopped.
+
+
+# Phase 8.5.7 — Interactive Policy Simulation ✅
+
+**Completed and fully tested.**
+
+This is one of the most important differentiating features of RiskStream for your capstone. Reviewers can now change decision thresholds and operational assumptions and immediately observe their consequences across an entire transaction population.
+
+## 1. New Policy Lab interface
+
+Here is the actual interface captured during browser testing using your IEEE-CIS model and validation cohort.
+
+The transaction investigation window now has three connected views.
+
+- **Lifecycle** — How was the transaction processed?
+- **Explain decision** — Why did the model generate this prediction?
+- **Policy lab** — What would happen if the decision rules changed?
+
+## 2. Everything implemented
+
+|Feature|Status|
+|---|---|
+|Interactive review threshold slider|✅|
+|Interactive decline threshold slider|✅|
+|Custom threshold input|✅|
+|Individual transaction simulation|✅|
+|Entire cohort simulation|✅|
+|Original versus proposed policy comparison|✅|
+|Financial cost estimation|✅|
+|Analyst capacity simulation|✅|
+|Adjustable manual review cost|✅|
+|Review queue overload warning|✅|
+|Decision transition matrix|✅|
+|One-click simulation presets|✅|
+|Restore original policy|✅|
+|Invalid threshold handling|✅|
+|Historical decision preservation|✅|
+|Desktop and mobile layouts|✅|
+
+---
+
+# 3. Actual simulation results
+
+I tested the simulator using the first **1,024 IEEE-CIS validation transactions**, processed through your actual model.
+
+### Original policy
+
+|Parameter|Original value|
+|---|--:|
+|Review threshold|14.72%|
+|Decline threshold|43.95%|
+|Approved transactions|967|
+|Reviewed transactions|24|
+|Declined transactions|33|
+|Review workload|2.34%|
+|Maximum review capacity|3%|
+|Estimated total cost|$2,616.72|
+
+Now comes the interesting part.
+
+## 4. What happens when reviewers change the thresholds?
+
+I independently verified all nine threshold combinations specified in your project roadmap.
+
+The decline threshold remains at its original 43.95% throughout this experiment.
+
+|Review threshold|Transactions requiring review|Capacity|
+|---|--:|---|
+|5%|100|🔴 Exceeded|
+|10%|52|🔴 Exceeded|
+|**14.72% — Original**|**24**|🟡 Within limit, above plan|
+|20%|11|🟢 Within limit|
+|25%|5|🟢 Within limit|
+|30%|4|🟢 Within limit|
+|35%|2|🟢 Within limit|
+|40%|0|🟢 Within limit|
+|43%|0|🟢 Within limit|
+
+**All nine results matched the expected reference values.**
+
+These figures were calculated from the stored predictions. They are not hardcoded into the frontend.
+
+---
+
+# 5. Demonstrating three different decisions for the same transaction
+
+Remember your demonstration payment?
+
+|Property|Value|
+|---|---|
+|Transaction ID|`ieee_3405305`|
+|Amount|134.95|
+|Fraud probability|37.86%|
+|Original decision|REVIEW|
+
+You can now produce three different simulated decisions without changing the transaction or retraining the model.
+
+### Scenario A — Original policy
+
+```
+Review threshold       14.72%
+Decline threshold      43.95%
+Fraud probability      37.86%
+
+Decision               🟡 REVIEW
+```
+
+### Scenario B — More permissive policy
+
+```
+Review threshold       40.00%
+Decline threshold      43.95%
+Fraud probability      37.86%
+
+Decision               🟢 APPROVE
+```
+
+### Scenario C — More aggressive policy
+
+```
+Review threshold       10.00%
+Decline threshold      30.00%
+Fraud probability      37.86%
+
+Decision               🔴 DECLINE
+```
+
+The fraud probability remains exactly the same in all three scenarios.
+
+This demonstrates the architectural separation between **machine learning prediction and business decision-making**.
+
+---
+
+# 6. Financial impact simulation
+
+I also implemented the financial consequences of alternative policies.
+
+For example, reducing the review threshold from 14.72% to 10% produced the following actual simulation results.
+
+|Metric|Original|Proposed|Change|
+|---|--:|--:|--:|
+|Approved|967|939|−28|
+|Reviewed|24|52|+28|
+|Declined|33|33|0|
+|Review workload|2.34%|5.08%|+2.73 pp|
+|Available review slots|30|30|0|
+|Estimated cost|$2,616.72|$2,207.99|−$408.73|
+
+At first glance, the proposed policy appears more economical.
+
+However, there is an operational problem.
+
+```
+Available review slots      30
+Required reviews            52
+──────────────────────────────
+Excess workload             22
+```
+
+The system automatically displays an **over-capacity warning**.
+
+The projected $408.73 cost reduction assumes that all 52 reviews can be completed at the configured cost and effectiveness. It excludes additional staffing overhead and does not represent realized savings.
+
+This creates an excellent discussion point during your presentation. A financially attractive policy may be operationally infeasible.
+
+---
+
+# 7. Analyst staffing simulation
+
+I added an additional capability based on our previous discussion about the origin of the 3% review capacity.
+
+Reviewers can change the number of available fraud analysts and calculate the resulting review capacity.
+
+Using your project's assumptions:
+
+- Eight working hours per analyst.
+- Ten minutes per investigation.
+- Approximately 3,245 daily transactions.
+
+|Analysts|Daily review capacity|Approximate traffic capacity|
+|--:|--:|--:|
+|1|48|1.48%|
+|2|96|2.96%|
+|3|144|4.44%|
+|4|192|5.92%|
+|5|240|7.40%|
+|10|480|14.79%|
+
+You can also change the assumed cost per manual investigation.
+
+The system recalculates the comparison using the same cost assumptions for both policies, allowing a fair comparison.
+
+## 8. Decision transition matrix
+
+The simulator shows exactly where transactions moved after changing the policy.
+
+For the 10% review threshold simulation:
+
+|Original ↓ / Proposed →|APPROVE|REVIEW|DECLINE|
+|---|--:|--:|--:|
+|APPROVE|939|**28**|0|
+|REVIEW|0|24|0|
+|DECLINE|0|0|33|
+
+This tells reviewers that 28 previously approved transactions would now require manual investigation.
+
+No existing transaction record is overwritten.
+
+## 9. Simulation integrity
+
+The Policy Lab includes several important safeguards.
+
+- Original predictions remain unchanged.
+- Original transaction decisions remain unchanged.
+- Historical fraud labels remain unchanged.
+- Model and policy versions are preserved.
+- The simulation cannot deploy a policy.
+- Reviewers cannot access another workspace's transactions.
+- Future fraud outcomes remain hidden.
+- Partial transaction cohorts are clearly identified.
+- The comparison cohort stays fixed while controls are adjusted.
+- Invalid threshold combinations are rejected.
+- Unsupported amount-aware and mixed-policy cohorts are explicitly identified.
+
+This phase supports IEEE-CIS threshold policies. PaySim continues through its independent transaction workflow.
+
+---
+
+# 10. Testing results
+
+|Test suite|Result|
+|---|--:|
+|API, storage and streaming regression tests|**181 passed**|
+|Console validation suite|**25 passed**|
+|Full 1,024-payment broker replay|Passed|
+|Nine reference threshold combinations|Passed|
+|Approval, review and decline simulation|Passed|
+|Financial calculation verification|Passed|
+|Analyst capacity simulation|Passed|
+|Invalid threshold handling|Passed|
+|Original decision preservation|Passed|
+|Clock and label preservation|Passed|
+|Browser interaction testing|Passed|
+|Mobile and desktop layout testing|Passed|
+|Code quality checks|Passed|
+|Launcher configuration verification|Passed|
+
+The integration suite used PostgreSQL, Redpanda and your trained IEEE-CIS model. Browser testing used an isolated database populated with real validation predictions and an HTTP-scored demonstration payment.
+
+# 11. How to demonstrate it yourself
+
+Start the updated console.
+
+```
+venv\Scripts\python.exe -m scripts.run_console
+```
+
+Open [RiskStream Operations Console](http://127.0.0.1:8000/console).
+
+### Step 1 — Prepare the transaction population
+
+1. Pair your browser.
+2. Open **Transaction simulator**.
+3. Select **Batch**.
+4. Click **Use demo cohort**.
+5. Click **Start batch**.
+6. Wait for all 1,024 transactions to be scored.
+
+### Step 2 — Open the demonstration transaction
+
+Search for:
+
+```
+ieee_3405305
+```
+
+Click **View lifecycle**.
+
+### Step 3 — Demonstrate the complete journey
+
+1. Show the transaction lifecycle.
+2. Open **Explain decision**.
+3. Explain the 37.86% fraud probability.
+4. Open **Policy lab**.
+5. Select the 40% preset and demonstrate APPROVE.
+6. Select the 10% preset and demonstrate review queue overload.
+7. Select **10% / 30%** and demonstrate DECLINE.
+8. Increase analyst capacity.
+9. Compare estimated financial costs.
+10. Click **Restore original**.
+
+You can perform this entire demonstration through the frontend without modifying code.
+
+## 12. Documentation and implementation
+
+- [Phase 8.5.7 documentation and presentation guide](C:/Users/Kaushik/Desktop/RiskStream/docs/phase_8_5_7.md)
+- [Policy simulation engine](C:/Users/Kaushik/Desktop/RiskStream/src/riskstream/console/policy_lab.py)
+- [Policy simulation tests](C:/Users/Kaushik/Desktop/RiskStream/tests/api/test_policy_lab.py)
+- [Policy Lab screenshot](C:/Users/Kaushik/Desktop/RiskStream/docs/console/policy-lab.png)
+- [Integration test evidence](C:/Users/Kaushik/Desktop/RiskStream/reports/phase_8_5_7/riskstream_validation_2299e494405849069b7d61ccb2d82deb/checks.xml)
+- [Updated project roadmap](C:/Users/Kaushik/Desktop/RiskStream/Phases.md)
+
+---
+
+# Current Phase 8.5 progress
+
+|Phase|Component|Status|
+|---|---|---|
+|8.5.1|Console architecture and prototype|✅ Complete|
+|8.5.2|Live replay controls|✅ Complete|
+|8.5.3|Operations Command Centre|✅ Complete|
+|8.5.4|Interactive Transaction Simulator|✅ Complete|
+|8.5.5|Transaction Lifecycle Visualization|✅ Complete|
+|8.5.6|Explainable AI|✅ Complete|
+|8.5.7|Interactive Policy Simulation|✅ Complete|
+|**8.5.8**|**Investigation and Case Management**|Next|
+|8.5.9|Simulation Clock|Pending|
+|8.5.10|Performance Monitoring|Pending|
+|8.5.11|Drift Monitoring|Pending|
+|8.5.12|Model Release and Governance|Pending|
+|8.5.13|Guided Demonstration Mode|Pending|
+|8.5.14|Complete Console Integration Testing|Pending|
+
+# Next — Phase 8.5.8: Investigation and Case Management
+
+There is currently one important question remaining in your transaction journey.
+
+**What happens after the system sends a transaction for manual review?**
+
+The next phase will introduce the human fraud analyst into the workflow.
+
+```
+Suspicious transaction
+          ↓
+     REVIEW decision
+          ↓
+    Investigation case
+          ↓
+    Analyst assignment
+          ↓
+   Evidence examination
+          ↓
+    Investigation notes
+          ↓
+    Analyst resolution
+          ↓
+      Audit history
+```
+
+This will introduce human-in-the-loop fraud investigation, including case assignment, resolution, reopening and historical accountability.
+
+Your existing project now demonstrates prediction, explainability, transactional reliability, financial decision optimization and interactive operational simulation. The next phase will connect those capabilities to human investigation.
