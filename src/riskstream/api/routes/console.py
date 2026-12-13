@@ -27,6 +27,7 @@ from riskstream.api.schemas.scoring import (
 )
 from riskstream.api.security import Principal
 from riskstream.api.timeline import RETRY, TRACE, Trace, timeline
+from riskstream.console import policy_lab
 from riskstream.console.access import (
     COOKIE,
     LIFETIME,
@@ -142,6 +143,21 @@ def simulate(request: Request, response: Response, body: Payment, user: Presente
     response.headers["Cache-Control"] = "no-store"
     actor = Principal("console." + digest(user.owner)[:32], frozenset(), None)
     return score(payment, response, actor, get_service(request))
+
+
+Rate = Annotated[float | None, Query(ge=0, le=1, allow_inf_nan=False)]
+
+
+@router.get("/scenarios/{scenario}/transactions/{tid}/policy-lab")
+def policy_comparison(request: Request, response: Response, scenario: str, tid: str, user: Viewer,
+                      review: Rate = None, decline: Rate = None, capacity: Rate = None,
+                      review_cost: float | None = Query(None, ge=0, le=100000, allow_inf_nan=False),
+                      cursor: int | None = Query(None, ge=1, le=2**63 - 1)):
+    """Preview alternative decisions without writing policy, score or label state."""
+    response.headers["Cache-Control"] = "no-store"
+    with sessions(request)() as s:
+        return policy_lab.simulate(s, scenario, tid, user.owner, cursor, review=review, decline=decline,
+                                   capacity=capacity, review_cost=review_cost)
 
 
 @router.get("/scenarios/{scenario}/transactions/{tid}/explanation")

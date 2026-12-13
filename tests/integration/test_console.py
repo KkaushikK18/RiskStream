@@ -96,6 +96,11 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     assert len({e["transaction_id"] for e in dashboard["recent"]}) == 32
     clock = client.post(f"/v1/ieee-cis/scenarios/{sid}/clock", headers={"X-API-Key": key},
                         json=dict(split="val", count=32, elapsed_s=90*86400)).raise_for_status().json()
+    frozen = client.get(lifecycle).raise_for_status().json()
+    lab = client.get(lifecycle.removesuffix("lifecycle") + "policy-lab?review=0.10").raise_for_status().json()
+    assert lab["size"] == 32 and "is_fraud" not in str(lab)
+    assert client.get(lifecycle).json() == frozen
+    assert client.get(f"/v1/ieee-cis/scenarios/{sid}/clock", headers={"X-API-Key": key}).json() == clock
     end = client.get(path).json()["cursor"]
     rows = first
     while rows[-1]["cursor"] < end:
@@ -165,3 +170,53 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     assert client.post(single_path + "/transactions/another/retry", headers=headers).status_code == 409
     assert client.post(retry, headers=headers | {"X-IEEE-Delivery": "fake"}).status_code == 422
     assert OutboxRelay(postgres_engine, prod, cfg).publish_batch()["published"] == 0
+
+
+def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
+    """Replay the actual validation cohort and reproduce the nine capstone scenarios."""
+    client, key, _, _ = live_api
+    cfg, _, tag = broker_env
+    sessions = session_factory(postgres_engine)
+    with sessions.begin() as s:
+        code = issue(s, "policy-lab", False)
+    origin = {"Origin": str(client.base_url).rstrip("/")}
+    login = client.post("/v1/console/session", headers=origin, json={"code": code}).raise_for_status()
+    headers = origin | {"X-CSRF-Token": login.json()["csrf"], "Idempotency-Key": "demo-cohort"}
+    root = "/v1/console/scenarios"
+    body = {"split": "val", "count": 1024, "rate": 50}
+    job = client.post(root, json=body, headers=headers).raise_for_status().json()
+    path = root + "/" + job["scenario_id"]
+    prod = producer(KAFKA, cfg, "policy-demo")
+    runner = Runner(sessions, prod, cfg.topic_ingested)
+    until = time.monotonic() + 120
+    while client.get(path).json()["state"] != "draining":
+        assert time.monotonic() < until
+        if not runner.tick():
+            time.sleep(.05)
+    group = "policy-" + tag
+    source = consumer(KAFKA, cfg, group, "policy-demo")
+    source.subscribe([cfg.topic_ingested])
+    worker = IEEEScoringProcessor(client, key)
+    run = ConsumerRunner(source, worker, DeadLetterPublisher(prod, cfg.topic_dlq, worker.name, group), cfg)
+    assert run.run(max_messages=1024, idle_exit_s=15) == {"applied": 1024}
+    relay = OutboxRelay(postgres_engine, prod, cfg)
+    while relay.publish_batch()["published"]:
+        pass
+    before = client.get(path + "/overview").raise_for_status().json()
+    assert before["job"]["state"] == "completed"
+    target = path + "/transactions/ieee_3405305"
+    trace = client.get(target + "/lifecycle").raise_for_status().json()
+    expected = {0.05: 100, 0.10: 52, None: 24, 0.20: 11, 0.25: 5, 0.30: 4, 0.35: 2, 0.40: 0, 0.43: 0}
+    for cutoff, count in expected.items():
+        params = {} if cutoff is None else {"review": cutoff}
+        result = client.get(target + "/policy-lab", params=params).raise_for_status().json()
+        assert result["size"] == 1024 and not result["partial"]
+        assert result["original"]["counts"] == before["totals"]
+        assert result["proposed"]["counts"]["REVIEW"] == count
+        assert result["payment"]["original"] == "REVIEW"
+        assert result["payment"]["proposed"] == ("APPROVE" if cutoff in (0.40, 0.43) else "REVIEW")
+        assert result["proposed"]["overflow"] == max(0, count - 30)
+        assert result["identity"]["policy_version"] == trace["trace"]["prediction"]["policy_version"]
+        assert "is_fraud" not in str(result)
+    assert client.get(path + "/overview").json() == before
+    assert client.get(target + "/lifecycle").json() == trace

@@ -110,6 +110,29 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #remainder{margin:8px 0}#math p{margin-top:8px}
 @media(max-width:560px){#scorePath{gap:4px}#scorePath div{padding:5px}#scorePath b{font-size:16px}#scorePath p{font-size:11px}
 #drivers summary{grid-template-columns:34% 1fr 56px;gap:4px;font-size:12px}.xLegend{padding:0;gap:10px}#viewMode button{font-size:13px}}
+#lab{overflow-wrap:anywhere}#labTitle:focus{outline:none}
+#lab .row{gap:7px}#lab button{padding:6px 10px;font-size:13px}
+#lab h3{font-size:16px;margin:12px 0 6px}
+#lab .labScope{margin:10px 0;padding:8px 0;border-block:1px solid #dde7e5}
+#labScope{flex:1;min-width:135px}
+.labPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:12px 0}
+.labPair label,.labStaff label{font-weight:600;color:#254756}
+#lab input[type=number]{padding:6px;width:86px;float:right;font-size:14px;font-weight:600}
+#lab input[type=range]{width:100%;padding:0;accent-color:#086958;cursor:pointer;margin:14px 0 0}
+#lab .labPresets,#lab .labStaff{justify-content:flex-start;font-size:13px;color:#45606a}
+#lab .labPresets button:hover{background:#e3f3ec}#lab .labStaff{margin:10px 0}#labStaff{margin-left:6px}
+#labMessage:not(:empty),#labWarning{padding:9px 12px;margin:8px 0;border-radius:7px;background:#eef5f3;color:#15554c}
+#labWarning.over,#labMessage.over:not(:empty){background:#ffede8;color:#922c1e}
+#labWarning.plan{background:#fff2d7;color:#794609}
+.labBanner{background:#edf4f3;border-radius:10px;padding:14px 16px;margin-top:10px}
+#labSelected{font-size:17px}#labScore,#labChanges{font-size:13px;color:#365866}
+#labBand{position:relative;height:10px;margin:14px 0 10px;border-radius:6px}
+#labBand i{position:absolute;top:-5px;width:4px;height:20px;background:#142e39;border-radius:4px;box-shadow:0 0 0 2px white;transform:translateX(-50%)}
+.labTable{overflow:auto}#lab table{text-align:right;font-size:13px;width:100%}
+#lab th,#lab td{padding:7px 8px;position:static}#lab tr>:first-child{text-align:left}#labRows tr:nth-child(2){background:#f2f8f6}
+#labMatrix .moved{color:#864715;background:#fff2dd;font-weight:bold}#labNote,#labCost,#labVersions{margin:10px 0}
+@media(max-width:660px){.labPair{gap:12px}#lab input[type=number]{width:100%;float:none;display:block;margin:5px 0}
+#lab .labPair label{display:block}#lab th,#lab td{padding:6px 4px}#lab table{font-size:12px}#viewMode{gap:5px;flex-wrap:wrap}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -196,7 +219,41 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <button id="retry" hidden>Retry at scoring API</button><p role="status" id="retryMessage"></p></aside>
 <div class="evidence">
 <div class="row" id="viewMode" hidden><button id="journeyMode" aria-pressed="true">Lifecycle</button>
-<button id="explainMode" aria-pressed="false">Explain decision</button></div>
+<button id="explainMode" aria-pressed="false">Explain decision</button>
+<button id="labMode" aria-pressed="false">Policy lab</button></div>
+<div id="lab" hidden>
+<div class="row"><div><small>SIMULATION ONLY</small><h2 id="labTitle" tabindex="-1">What if the policy changed?</h2></div>
+<button id="labRestore">Restore original</button></div>
+<p>Compare the same stored scores. No decisions, labels or deployed policies will change.</p>
+<div class="row labScope"><p id="labScope"></p><button id="labRefresh">Refresh cohort</button></div>
+<div id="labControls" hidden>
+<div class="labPair">
+<div><label for="labReview">Review from (%)</label><input type="number" min="0" max="100" step="any" id="labReview" required>
+<input aria-label="Review threshold percent" id="slideReview" type="range" min="0" max="100" step="0.01"></div>
+<div><label for="labDecline">Decline from (%)</label><input type="number" min="0" max="100" step="any" id="labDecline" required>
+<input aria-label="Decline threshold percent" id="slideDecline" type="range" min="0" max="100" step="0.01"></div></div>
+<div class="row labPresets"><span>Try a review cutoff</span><button data-cut="5">5%</button><button data-cut="10">10%</button><button data-cut="20">20%</button><button data-cut="40">40%</button><button id="labTight">10% / 30%</button></div>
+<details id="labAssumptions"><summary>Analyst capacity and review cost</summary>
+<div class="labPair">
+<label>Review capacity (%)<input id="labCapacity" type="number" min="0" max="100" step="any" required></label>
+<label>Cost per review (USD)<input id="labFee" type="number" min="0" max="100000" step="any" required></label></div>
+<p>Estimate capacity at 8 hours per analyst, 10 minutes per review and 3,245 payments per day. The saved 3% limit rounds the two-analyst estimate.</p>
+<div class="row labStaff"><label>Analysts <input id="labStaff" type="number" min="0" max="67" step="1" value="2" required></label>
+<button id="labApply">Use staffing estimate</button></div>
+<p>Changing the review cost reprices both columns so the difference isolates the effect of the thresholds. Capacity flags overload and does not reroute payments.</p></details>
+</div>
+<p id="labMessage" role="status"></p>
+<div id="labResult" hidden>
+<div class="labBanner"><div class="row"><b id="labSelected"></b><span id="labScore"></span></div>
+<div id="labBand" aria-hidden="true"></div><p id="labRule"></p></div>
+<div class="row"><h3>Impact on this cohort</h3><b id="labChanges"></b></div>
+<p id="labWarning"></p>
+<div class="labTable"><table aria-label="Policy comparison"><thead><tr><th>Metric</th><th>Original</th><th>Proposed</th><th>Change</th></tr></thead><tbody id="labRows"></tbody></table></div>
+<p id="labNote"></p>
+<details><summary>Where did the decisions move?</summary>
+<div class="labTable"><table aria-label="Decision transitions"><thead><tr><th>From / To</th><th>Approve</th><th>Review</th><th>Decline</th></tr></thead><tbody id="labMatrix"></tbody></table></div></details>
+<details><summary>How are costs estimated?</summary><p id="labCost"></p><dl id="labCosts"></dl><p id="labVersions"></p></details>
+</div></div>
 <div id="explanation" hidden>
 <div class="row"><h2 tabindex="-1" id="whyTitle">Decision explanation</h2><button id="retryExplain" hidden>Try again</button></div>
 <p id="xStatus" role="status"></p>
@@ -262,7 +319,164 @@ function stopWalk(){
 }
 let report=null,explainVersion=0,activePrediction=null;
 const signed=x=>(x>0?'+':'')+(x!==0&&Math.abs(x)<.00005?x.toExponential(2):x.toFixed(4));
+let labBase=null,labTimer,labVersion=0;
+const overrides=new Map();
+const actions=['APPROVE','REVIEW','DECLINE'];
+const dollars=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
+function labMessage(text,error=false){
+  $('labMessage').textContent=text;$('labMessage').classList.toggle('over',error);
+}
+function clearLab(){
+  clearTimeout(labTimer);labVersion++;labBase=null;overrides.clear();
+  $('lab').style.minHeight='';$('lab').hidden=$('labResult').hidden=$('labControls').hidden=true;
+  $('labMode').setAttribute('aria-pressed','false');
+  for(const id of ['labScope','labMessage','labSelected','labScore','labBand','labRule','labRows','labWarning',
+    'labMatrix','labChanges','labNote','labCost','labCosts','labVersions'])$(id).replaceChildren();
+  for(const input of $('lab').querySelectorAll('input'))input.value=input.defaultValue;
+}
+$('labMode').onclick=()=>{
+  stopWalk();$('journeyView').hidden=$('explanation').hidden=true;$('lab').hidden=false;
+  for(const id of ['journeyMode','explainMode','labMode'])$(id).setAttribute('aria-pressed',String(id==='labMode'));
+  $('labTitle').focus({preventScroll:true});
+  if(!labBase)loadLab(true);
+};
+function labScope(){
+  if(!labBase)return;
+  const n=labBase.size;
+  const newer=job.counters.committed>n?' New scores available.':'';
+  $('labScope').textContent=(labBase.partial?'Partial cohort':'Full cohort')+' / '+fmt(n)+' of '+
+    fmt(labBase.requested)+' payments / Fixed at #'+labBase.cursor+newer;
+}
+function restoreLab(){
+  if(!labBase)return;
+  clearTimeout(labTimer);labVersion++;overrides.clear();
+  const r=labBase;
+  for(const key of ['Review','Decline']){
+    const value=(r.identity[key.toLowerCase()+'_threshold']*100).toFixed(2);
+    $('lab'+key).value=$('slide'+key).value=value;
+  }
+  $('labCapacity').value=Number((r.original.capacity*100).toFixed(6));
+  $('labFee').value=r.default_review_cost;$('labStaff').value=2;
+  $('labControls').hidden=false;$('labRestore').disabled=false;
+  renderLab(r);
+}
+$('labRestore').onclick=restoreLab;
+$('labRefresh').onclick=()=>loadLab(true);
+async function loadLab(fresh=false){
+  const e=selectedTrace,version=++labVersion;
+  if(!e||!activePrediction)return;
+  clearTimeout(labTimer);
+  if(fresh){
+    labBase=null;overrides.clear();$('labScope').textContent='Taking a new snapshot...';
+    $('labRestore').disabled=$('labControls').hidden=true;
+  }
+  $('labResult').hidden=true;labMessage('Comparing committed decisions...');
+  const params=new URLSearchParams(overrides);
+  if(labBase)params.set('cursor',labBase.cursor);
+  try{
+    const r=await api('/scenarios/'+e.scenario_id+'/transactions/'+encodeURIComponent(e.transaction_id)+'/policy-lab?'+params);
+    if(version!==labVersion)return;
+    if(r.trace_id!==e.trace_id||r.scenario_id!==e.scenario_id||r.transaction_id!==e.transaction_id||
+      r.identity.policy_version!==activePrediction.policy_version||r.identity.model_version!==activePrediction.model_version||
+      r.payment.original!==activePrediction.decision||r.payment.probability!==activePrediction.fraud_probability||
+      (labBase&&(r.cursor!==labBase.cursor||r.size!==labBase.size)))throw Error('The snapshot changed. Refresh the cohort.');
+    if(fresh){labBase=r;restoreLab()}else renderLab(r);
+  }catch(err){
+    if(version!==labVersion)return;
+    if(fresh)$('labScope').textContent='Snapshot unavailable';
+    labMessage(err.message,true);
+  }
+}
+function propose(){
+  if(!$('labResult').hidden)$('lab').style.minHeight=$('lab').offsetHeight+'px';
+  clearTimeout(labTimer);labVersion++;$('labResult').hidden=true;
+  if(!labBase)return;
+  for(const key of ['Review','Decline','Capacity','Fee']){
+    const input=$('lab'+key);
+    if(!input.validity.valid)return labMessage(key==='Fee'?'Enter a review cost between $0 and $100,000.':
+      'Enter each percentage between 0 and 100.',true);
+  }
+  const low=overrides.get('review')??labBase.identity.review_threshold;
+  const high=overrides.get('decline')??labBase.identity.decline_threshold;
+  if(low>high)return labMessage('Review must be at or below decline. Adjust either cutoff.',true);
+  labMessage('Updating comparison...');
+  labTimer=setTimeout(()=>loadLab(),220);
+}
+function setRate(name,value){
+  $('lab'+name).value=$('slide'+name).value=value;
+  overrides.set(name.toLowerCase(),Number(value)/100);
+}
+for(const name of ['Review','Decline']){
+  $('slide'+name).oninput=e=>{setRate(name,e.target.value);propose()};
+  $('lab'+name).oninput=e=>{
+    if(e.target.validity.valid){$('slide'+name).value=e.target.value;overrides.set(name.toLowerCase(),e.target.valueAsNumber/100)}
+    propose();
+  };
+}
+for(const b of $('lab').querySelectorAll('[data-cut]'))b.onclick=()=>{
+  setRate('Review',b.dataset.cut);propose();
+};
+$('labTight').onclick=()=>{setRate('Review',10);setRate('Decline',30);propose()};
+$('labCapacity').oninput=e=>{overrides.set('capacity',e.target.valueAsNumber/100);propose()};
+$('labFee').oninput=e=>{overrides.set('review_cost',e.target.valueAsNumber);propose()};
+$('labApply').onclick=()=>{
+  if(!$('labStaff').reportValidity())return;
+  const input=$('labCapacity');
+  input.value=(100*$('labStaff').valueAsNumber*48/3245).toFixed(6);
+  input.dispatchEvent(new Event('input'));
+};
+function renderLab(r){
+  const a=r.original,b=r.proposed,p=r.payment,c=r.costs;
+  labMessage('');labScope();$('labResult').hidden=false;$('lab').style.minHeight='';
+  $('labSelected').textContent=p.original+' \u2192 '+p.proposed;
+  $('labScore').textContent='Same risk score '+percent(p.probability);
+  const low=b.review_threshold*100,high=b.decline_threshold*100;
+  $('labBand').style.background='linear-gradient(to right,#218873 0 '+low+'%,#e3a038 '+low+'% '+high+'%,#c9524e '+high+'% 100%)';
+  const marker=node('i','');marker.style.left=p.probability*100+'%';$('labBand').replaceChildren(marker);
+  $('labRule').textContent='Approve below '+percent(b.review_threshold)+
+    (low===high?' / No review band':' / Review up to the decline cutoff')+' / Decline from '+percent(b.decline_threshold)+'.';
+  $('labChanges').textContent=fmt(r.changes)+' of '+fmt(r.size)+' decisions change';
+  const warning=$('labWarning');
+  warning.className=b.overflow?'over':b.over_plan?'plan':'';
+  warning.textContent=(b.overflow?'Over capacity by '+fmt(b.overflow)+' reviews. ':b.over_plan?'Above plan, within capacity. ':'Within plan. ')+
+    fmt(b.counts.REVIEW)+' proposed reviews / '+fmt(b.slots)+' whole slots at '+percent(b.capacity)+
+    ' capacity. Planned share '+percent(b.planned_rate)+'.'+
+    (b.overflow?' Estimated cost assumes every proposed review can be staffed.':'')+
+    (r.size<34?' This small sample cannot establish daily workload.':'');
+  const body=$('labRows');body.replaceChildren();
+  function metric(label,old,next,format=fmt,delta=null){
+    const tr=node('tr',''),diff=next-old;
+    const change=delta??((diff>0?'+':'')+format(diff));
+    tr.append(node('th',label),node('td',format(old)),node('td',format(next)),node('td',change));
+    body.append(tr);
+  }
+  for(const key of actions)metric(key[0]+key.slice(1).toLowerCase(),a.counts[key],b.counts[key]);
+  const pp=(b.review_rate-a.review_rate)*100;
+  metric('Review share',a.review_rate,b.review_rate,percent,(pp>0?'+':'')+pp.toFixed(2)+' pp');
+  metric('Review slots',a.slots,b.slots);
+  metric('Expected cost',a.expected_cost,b.expected_cost,dollars);
+  $('labNote').textContent='Original cutoffs '+percent(r.identity.review_threshold)+' / '+percent(r.identity.decline_threshold)+
+    '. Capacity '+percent(a.capacity)+(r.capacity_from_config?' (configured default)':'')+
+    '. Costs are estimates in USD. Review share changes use percentage points (pp).';
+  $('labMatrix').replaceChildren(...actions.map(key=>{
+    const tr=node('tr','');tr.append(node('th',key));
+    for(const dest of actions){
+      const n=r.transitions[key][dest];tr.append(node('td',fmt(n),key!==dest&&n?'moved':''));
+    }
+    return tr;
+  }));
+  $('labCost').textContent='Both columns use the same IEEE-CIS cost assumptions and stored probabilities. Estimates assume all reviews are completed and do not measure realized savings. '+
+    'Approval risks '+dollars(c.fraud_loss_fixed)+' plus '+percent(c.fraud_loss_amount_fraction)+' of the amount if fraud occurs. '+
+    'A review costs '+dollars(c.review_cost)+' with '+percent(c.review_fraud_catch_rate)+' assumed fraud detection. '+
+    'A false decline costs '+dollars(c.false_decline_cost)+' plus '+percent(c.false_decline_amount_fraction)+
+    ' of the amount. Expected costs for this payment follow.';
+  facts('labCosts',Object.fromEntries(actions.map(k=>[k,dollars(p.costs[k])])));
+  $('labVersions').textContent='Model '+r.identity.model_version+' / Policy '+r.identity.policy_version+
+    ' / '+r.identity.role+'. Restore original uses the full stored cutoffs, rounded here for display.';
+}
+
 function explanationView(on){
+  $('lab').hidden=true;$('labMode').setAttribute('aria-pressed','false');
   $('journeyView').hidden=on;$('explanation').hidden=!on;
   $('journeyMode').setAttribute('aria-pressed',String(!on));
   $('explainMode').setAttribute('aria-pressed',String(on));
@@ -373,7 +587,7 @@ function renderDrivers(){
 }
 
 function clearTrace(){
-  resetExplanation();
+  clearLab();resetExplanation();
   stopWalk();clearTimeout(traceTimer);traceVersion++;selectedTrace=null;stages=[];
   $('lifeBody').hidden=true;$('retry').hidden=true;$('retry').onclick=null;
   for(const id of ['steps','stageFacts','stageTitle','stageHint','identity','facts','retryList','deliveryList',
@@ -567,6 +781,7 @@ function draw(){
 }
 function delta(e){
   if(e.kind!=='decision_committed')return;
+
   data.totals[e.details.decision]++;
   data.bins[Math.min(9,Math.floor(e.details.fraud_probability*10))]++;
   data.recent.unshift(e);data.recent.length=Math.min(100,data.recent.length);
@@ -623,7 +838,7 @@ async function api(path,method='GET',data,key){
     if(r.status===404&&['/preview','/paysim'].includes(path))
       throw Error('Restart the RiskStream launcher to load the current console API.');
     const issue=await r.json().catch(()=>({}));
-    if(r.status===404&&(path.endsWith('/retry')||path.endsWith('/lifecycle')||path.endsWith('/explanation'))&&!issue.error)
+    if(r.status===404&&(path.endsWith('/retry')||path.endsWith('/lifecycle')||path.endsWith('/explanation')||path.includes('/policy-lab?'))&&!issue.error)
       throw Error('Restart the RiskStream launcher to load the current console API.');
     throw Error(issue.error?.message||'Request failed. Refresh the scenario.');
   }
@@ -689,6 +904,7 @@ async function openJob(id,follow=false){
     if(e.cursor!==cursor+1){openJob(id).catch(problem);return}
     cursor=e.cursor;add(e);
     if(cursor>job.cursor){traceChanged(e);delta(e);Object.assign(job,{cursor,state:e.state,counters:e.counters,revision:e.revision});
+      if(labBase&&e.kind==='decision_committed')labScope();
       if(!renderTimer)renderTimer=setTimeout(()=>{renderTimer=null;paint();draw()},150);
     }
   });
