@@ -33,6 +33,7 @@ from riskstream.api.security import ApiKeyAuthenticator, RateLimiter
 from riskstream.config import AppConfig, Settings, StreamingConfig, get_settings
 from riskstream.features.online_store import RedisFeatureStore
 from riskstream.features.registry import get_registry
+from riskstream.inference.explanation import Explainer
 from riskstream.inference.feature_source import FeatureProvider
 from riskstream.inference.model_loader import LoadedModel
 from riskstream.inference.predictor import ScoringService
@@ -135,6 +136,7 @@ def create_app(settings: Settings | None = None, cfg: AppConfig | None = None, *
         from riskstream.inference.release import load_candidate
         from riskstream.inference.rollout import Rollout
 
+        state.explainer = Explainer()
         state.rollouts = {}
         for dataset, spec in settings.rollout_candidates.items():
             try:

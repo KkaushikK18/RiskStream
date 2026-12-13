@@ -87,11 +87,13 @@ class Trace:
         self.stages.append(Stage(stage_id=name, service="scoring-api", at=utcnow(), details=details,
                                  duration_ms=None if seconds is None else round(seconds * 1000, 4)))
 
-    def save(self, session: Session, retry: bool = False):
+    def save(self, session: Session, retry: bool = False, *, evidence: dict | None = None):
         if retry:
             self.mark("original_returned")
-        add_audit_event(session, RETRY if retry else TRACE, self.actor, self.key,
-                        {"origin": self.origin, "stages": [s.model_dump(mode="json") for s in self.stages]})
+        details = {"origin": self.origin, "stages": [s.model_dump(mode="json") for s in self.stages]}
+        if evidence:
+            details["explanation"] = evidence
+        add_audit_event(session, RETRY if retry else TRACE, self.actor, self.key, details)
 
 
 def timeline(session: Session, row: IEEEReplayRow, *, retry_limit: int | None = None) -> Timeline:

@@ -36,6 +36,13 @@ def fingerprint(model):
     return digest.hexdigest()
 
 
+def action_costs(p, amount, cm):
+    """Expected simulated losses in tie-breaking order, shared with the explanation reader."""
+    loss = p * (cm.fraud_loss_fixed + cm.fraud_loss_amount_fraction * amount)
+    return dict(APPROVE=loss, REVIEW=cm.review_cost + (1 - cm.review_fraud_catch_rate) * loss,
+                DECLINE=(1 - p) * (cm.false_decline_cost + cm.false_decline_amount_fraction * amount))
+
+
 @dataclass
 class Candidate:
     dataset: str
@@ -49,10 +56,7 @@ class Candidate:
         p = self.model.predict_one(features)
         if self.identity["strategy"] == "threshold":
             return p, self.model.policy.decide(p)
-        cm = self.costs
-        loss = p * (cm.fraud_loss_fixed + cm.fraud_loss_amount_fraction * amount)
-        risks = (loss, cm.review_cost + (1 - cm.review_fraud_catch_rate) * loss,
-                 (1 - p) * (cm.false_decline_cost + cm.false_decline_amount_fraction * amount))
+        risks = tuple(action_costs(p, amount, self.costs).values())
         choices = (Decision("APPROVE", "LOW"), Decision("REVIEW", "MEDIUM"), Decision("DECLINE", "HIGH"))
         return p, choices[risks.index(min(risks))]
 

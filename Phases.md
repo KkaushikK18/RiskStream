@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.5 transaction lifecycle](docs/phase_8_5_5.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.6 decision explanations](docs/phase_8_5_6.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1329,8 +1329,11 @@ scores custom PaySim payments separately.
 **8.5.5 complete.** The [transaction lifecycle](docs/phase_8_5_5.md) joins producer checkpoints,
 scoring traces, accepted retries, relay status and released outcomes for one IEEE-CIS payment.
 
-**Next, 8.5.6** explains a decision using the stored feature vector and matching model.
-Later stages cover the policy lab, cases, clock, performance, drift, releases,
+**8.5.6 complete.** [Decision explanations](docs/phase_8_5_6.md) verify the original
+IEEE-CIS score, show signed TreeSHAP contributions and explain the stored policy action.
+
+**Next, 8.5.7** adds the interactive policy lab.
+Later stages cover cases, clock, performance, drift, releases,
 guided mode and browser verification. Phase 9 follows the console integration tests.
 
 ---

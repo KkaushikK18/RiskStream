@@ -139,6 +139,18 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     assert before["job"]["state"] == "completed"
     original = before["recent"][0]
     assert original["transaction_id"] == info["transaction_id"]
+    explain = single_path + "/transactions/" + info["transaction_id"] + "/explanation"
+    response = client.get(explain, timeout=30).raise_for_status()
+    assert response.headers["cache-control"] == "no-store"
+    report = response.json()
+    assert report["trace_id"] == original["trace_id"] and report["fingerprints_verified"]
+    assert report["policy"]["decision"] == original["details"]["decision"]
+    assert report["probability"] == original["details"]["fraud_probability"]
+    assert "is_fraud" not in response.text and "fields" not in report
+    impacts = [d["contribution"] for d in report["contributions"]]
+    assert min(impacts) < 0 < max(impacts) and len(impacts) == 407
+    assert sum(impacts) + report["baseline"] == pytest.approx(report["raw_margin"], abs=1e-6)
+    assert client.get(single_path + "/overview").json() == before
     retry = single_path + "/transactions/" + info["transaction_id"] + "/retry"
     for _ in range(2):
         assert client.post(retry, headers=headers).raise_for_status().json() == original["details"]
@@ -148,6 +160,7 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     assert history["retry_count"] == len(history["trace"]["retries"]) == 1
     assert history["trace"]["retries"][0][-1]["stage_id"] == "original_returned"
     assert history["trace_id"] == original["trace_id"]
+    assert client.get(explain, timeout=30).raise_for_status().json() == report
     assert before["totals"] == after["totals"]
     assert client.post(single_path + "/transactions/another/retry", headers=headers).status_code == 409
     assert client.post(retry, headers=headers | {"X-IEEE-Delivery": "fake"}).status_code == 422

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from time import perf_counter
 
@@ -18,6 +19,7 @@ from riskstream.api.schemas.scoring import (
 from riskstream.api.security import Principal
 from riskstream.api.timeline import Trace
 from riskstream.console.journal import decision as record_decision
+from riskstream.inference.explanation import vector_digest
 from riskstream.inference.model_loader import ModelLoadError
 from riskstream.inference.predictor import ScoringService, ServiceError
 from riskstream.inference.runtimes import ModelRuntime
@@ -88,7 +90,12 @@ def score_ieee(req: IEEEReplayRequest, request: Request, response: Response,
             return retry_ieee(session, previous, digest, trace)
         record_decision(session, req.scenario_id, req.transaction_id, digest, result.model_dump(mode="json"),
                         False, trace.attempt_id, req.fields["event_time_s"])
-        trace.save(session)
+        evidence = None
+        if getattr(model, "bundle_digest", None):
+            evidence = dict(bundle=model.bundle_digest, vector=vector_digest(features, model.feature_names))
+            if result.review_threshold is None:
+                evidence["costs"] = asdict(rollout.candidate.costs)
+        trace.save(session, evidence=evidence)
         if attempt and not attempt.shadow:
             rollout.save(session, attempt)
     if rollout:

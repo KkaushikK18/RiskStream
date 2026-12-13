@@ -11,6 +11,7 @@ Rules:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 from dataclasses import dataclass
@@ -50,6 +51,7 @@ class LoadedModel:
     # Serializes predict calls; prediction is ~1 ms, so this costs little and
     # removes any doubt about estimator thread-safety.
     _lock: threading.Lock
+    bundle_digest: str | None = None
 
     @property
     def model_version(self) -> str:
@@ -109,6 +111,12 @@ def load_serving_model(bundle_path: Path | None, policy_path: Path | None, regis
         raise ModelLoadError(f"policy {policy.policy_version} is '{policy.approval_status}', not approved")
     _single_thread(bundle.model)
     loaded = LoadedModel(bundle, policy, str(bundle_path), threading.Lock())
+    if isinstance(registry, IEEERegistry):
+        digest = hashlib.sha256()
+        for name in ("model.joblib", "calibrator.joblib", "metadata.json"):
+            with (bundle_path / name).open("rb") as stream:
+                digest.update(hashlib.file_digest(stream, "sha256").digest())
+        loaded.bundle_digest = digest.hexdigest()
     # Fail at startup, not on the first request, if the artifact cannot predict.
     loaded.predict_one({n: float("nan") for n in loaded.feature_names})
     return loaded

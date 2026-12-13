@@ -85,6 +85,31 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #inspect button:focus-visible{outline:3px solid #db9f47;outline-offset:2px}
 @media(max-width:800px){#lifeBody{grid-template-columns:minmax(0,1fr)}#lifeBody aside{position:static}#lifeBody aside,.evidence,.lifeHead{padding:14px}}
 @media(max-width:600px){#steps{grid-template-columns:minmax(0,1fr)}#stepBar button{font-size:11px}#inspect button{padding:7px}#stepBar button{padding:6px 1px}}
+#viewMode{justify-content:flex-start;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #dfebe8}
+#viewMode [aria-pressed=true]{background:#086958;color:white;border-color:#086958}
+#explanation{overflow-wrap:anywhere}#whyTitle:focus{outline:none}
+#xStatus{margin:5px 0 12px}#reason{padding:14px 16px;background:#f3f7f6;border-radius:10px}
+#policyAction{font-size:16px}#policyText{margin:4px 0}
+#band{height:9px;border-radius:6px;position:relative;display:flex;margin:16px 0 8px}
+#band i{position:absolute;top:-5px;width:4px;height:19px;border-radius:2px;background:#112e39;box-shadow:0 0 0 2px white;transform:translateX(-50%)}
+#cutoffs{font-size:12px;color:#405b67}
+#scorePath{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+#scorePath div{padding:8px 12px;border-left:3px solid #bdcecd}
+#scorePath div:last-child{border-color:#086958}#scorePath b{font-size:21px;display:block}
+#explanation h3{margin:5px 0;font-size:16px}.xTools{margin:10px 0}#searchDriver{max-width:65%}
+.xLegend,#driverCount{font-size:12px;color:#506775}.xLegend{display:flex;justify-content:space-between;padding:0 13% 0 31%}
+#drivers{max-height:348px;overflow:auto;scrollbar-gutter:stable}
+#drivers details{padding:0;border-color:#e6eeec}
+#drivers summary{display:grid;grid-template-columns:30% 1fr 72px;align-items:center;gap:8px;color:#193c48;padding:8px 4px}
+#drivers summary:focus-visible{outline:2px solid #b97b22;outline-offset:-2px}
+#drivers summary>span:first-child:before{content:"\25B8  ";color:#086958}
+#drivers details[open] summary>span:first-child:before{content:"\25BE  "}
+#drivers details p{padding:0 10px 10px}#drivers strong{text-align:right}
+.track{height:14px;position:relative;background:linear-gradient(90deg,transparent 49.7%,#afc0c7 49.7% 50.3%,transparent 50.3%)}
+.track i{position:absolute;top:2px;height:10px;border-radius:2px}
+#remainder{margin:8px 0}#math p{margin-top:8px}
+@media(max-width:560px){#scorePath{gap:4px}#scorePath div{padding:5px}#scorePath b{font-size:16px}#scorePath p{font-size:11px}
+#drivers summary{grid-template-columns:34% 1fr 56px;gap:4px;font-size:12px}.xLegend{padding:0;gap:10px}#viewMode button{font-size:13px}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -170,6 +195,27 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <details><summary>Identifiers and versions</summary><dl id="identity"></dl></details>
 <button id="retry" hidden>Retry at scoring API</button><p role="status" id="retryMessage"></p></aside>
 <div class="evidence">
+<div class="row" id="viewMode" hidden><button id="journeyMode" aria-pressed="true">Lifecycle</button>
+<button id="explainMode" aria-pressed="false">Explain decision</button></div>
+<div id="explanation" hidden>
+<div class="row"><h2 tabindex="-1" id="whyTitle">Decision explanation</h2><button id="retryExplain" hidden>Try again</button></div>
+<p id="xStatus" role="status"></p>
+<div id="xReport" hidden>
+<div id="reason"><b id="policyAction"></b><p id="policyText"></p>
+<div id="band" aria-hidden="true"></div><div id="cutoffs"></div></div>
+<div id="scorePath"></div>
+<div class="row"><h3>Feature contributions</h3><select id="driverMode" aria-label="Feature contributions to show">
+<option value="top">Leading drivers</option><option value="up">Higher margin</option><option value="down">Lower margin</option><option value="all">All features</option></select></div>
+<p id="driverSummary"></p>
+<p>TreeSHAP contributions use raw margin units. They describe model behavior and cannot establish fraud.</p>
+<div class="row xTools"><input id="searchDriver" placeholder="Find a feature" aria-label="Search features"><span id="driverCount" role="status"></span></div>
+<div class="xLegend"><span>Lower margin &larr;</span><span>&rarr; Higher margin</span></div>
+<div id="drivers"></div>
+<p id="remainder"></p>
+<details id="math"><summary>Verify the calculation</summary><dl id="mathFacts"></dl>
+<p id="methodText"></p></details>
+</div></div>
+<div id="journeyView">
 <div class="row"><h2>Payment journey</h2><div class="row"><button id="playTrace">Play walkthrough</button><button id="resetTrace">Restart</button></div></div>
 <p>Playback highlights stored evidence. Replay processing continues independently.</p>
 <div id="stepBar" aria-label="Journey phases" role="group"></div>
@@ -178,6 +224,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <div id="stageCard"><b id="stageTitle"></b><p id="stageHint"></p><dl id="stageFacts"></dl></div>
 <details id="attempts"><summary id="retryTitle">Scoring retries</summary><div id="retryList"></div></details>
 <details id="journal"><summary id="journalTitle">Delivery history</summary><div id="deliveryList"></div></details>
+</div>
 </div></div></dialog>
 </main>
 <script>
@@ -213,7 +260,120 @@ let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=
 function stopWalk(){
   clearInterval(walkTimer);walkTimer=null;$('playTrace').textContent='Play walkthrough';
 }
+let report=null,explainVersion=0,activePrediction=null;
+const signed=x=>(x>0?'+':'')+(x!==0&&Math.abs(x)<.00005?x.toExponential(2):x.toFixed(4));
+function explanationView(on){
+  $('journeyView').hidden=on;$('explanation').hidden=!on;
+  $('journeyMode').setAttribute('aria-pressed',String(!on));
+  $('explainMode').setAttribute('aria-pressed',String(on));
+  if(on){stopWalk();$('whyTitle').focus({preventScroll:true})}
+}
+function resetExplanation(){
+  explainVersion++;report=activePrediction=null;explanationView(false);
+  $('viewMode').hidden=$('xReport').hidden=$('retryExplain').hidden=true;
+  $('driverMode').value='top';$('searchDriver').value='';
+  for(const id of ['drivers','driverCount','xStatus','policyAction','policyText','band','cutoffs',
+    'scorePath','remainder','mathFacts','methodText','driverSummary'])$(id).replaceChildren();
+}
+$('journeyMode').onclick=()=>explanationView(false);
+$('explainMode').onclick=()=>{
+  explanationView(true);
+  if(!report)requestExplanation();
+};
+$('retryExplain').onclick=requestExplanation;
+async function requestExplanation(){
+  const payment=selectedTrace,p=activePrediction,version=++explainVersion;
+  if(!payment||!p)return;
+  $('retryExplain').hidden=true;$('xReport').hidden=true;
+  $('xStatus').textContent='Checking the stored prediction and calculating feature contributions...';
+  try{
+    const path='/scenarios/'+payment.scenario_id+'/transactions/'+encodeURIComponent(payment.transaction_id);
+    const r=await api(path+'/explanation');
+    if(version!==explainVersion)return;
+    if(r.trace_id!==payment.trace_id||r.transaction_id!==payment.transaction_id||r.scenario_id!==payment.scenario_id||
+      r.model_version!==p.model_version||r.feature_version!==p.feature_version||r.policy_version!==p.policy_version||
+      r.role!==p.role||r.policy.decision!==p.decision||r.probability!==p.fraud_probability)
+      throw Error('This explanation does not match the selected decision. Refresh the trace.');
+    report=r;renderExplanation(r);
+    $('xReport').hidden=false;
+  }catch(e){
+    if(version!==explainVersion)return;
+    report=null;$('xStatus').textContent=e.message;$('retryExplain').hidden=false;
+  }
+}
+function renderExplanation(r){
+  const p=r.policy,prob=percent(r.probability);
+  $('xStatus').textContent=r.fingerprints_verified?'Model bundle, stored inputs and probability verified.':
+    'Legacy score. Version and probability matched. Original fingerprints were not recorded.';
+  $('policyAction').textContent=p.decision+' at '+prob+' calibrated risk';
+  $('policyAction').className=p.decision;
+  $('band').hidden=p.strategy!=='threshold';$('band').replaceChildren();$('cutoffs').replaceChildren();
+  if(p.strategy==='threshold'){
+    const low=percent(p.review),high=percent(p.decline);
+    $('policyText').textContent={
+      APPROVE:'The score fell below the review cutoff of '+low+'.',
+      REVIEW:'The score reached the '+low+' review cutoff and stayed below the '+high+' decline cutoff.',
+      DECLINE:'The score reached or exceeded the decline cutoff of '+high+'.'
+    }[p.decision];
+    const a=Math.min(100,p.review*100),b=Math.min(100,p.decline*100);
+    $('band').style.background='linear-gradient(to right,#218873 0 '+a+'%,#e3a038 '+a+'% '+b+'%,#c9524e '+b+'% 100%)';
+    const marker=node('i','');marker.style.left=r.probability*100+'%';$('band').append(marker);
+    $('cutoffs').textContent='Approve below '+low+' / Review from '+low+' / Decline from '+high;
+  }else if(p.strategy==='amount_aware'){
+    $('policyText').textContent='The policy chose the lowest expected cost for this payment amount. Estimated costs in dataset units follow.';
+    $('cutoffs').textContent=Object.entries(p.expected_costs).map(([key,val])=>key+' '+val.toFixed(4)).join(' / ');
+  }else $('policyText').textContent='The original cost assumptions are unavailable. Only the stored action is shown.';
+  $('scorePath').replaceChildren(...[['Raw margin',r.raw_margin.toFixed(4)],['Before calibration',percent(r.uncalibrated_score)],
+    [r.calibration==='none'?'Final probability':r.calibration+' calibration',prob]].map(([label,value])=>{
+      const card=node('div','');card.append(node('p',label),node('b',value));return card;
+    }));
+  const higher=r.contributions.find(d=>d.contribution>0);
+  const lower=r.contributions.find(d=>d.contribution<0);
+  const summary=[];
+  if(higher)summary.push(higher.name+' raised the margin most ('+signed(higher.contribution)+').');
+  if(lower)summary.push(lower.name+' lowered it most ('+signed(lower.contribution)+').');
+  $('driverSummary').textContent=summary.join(' ')||'All feature contributions are zero.';
+  const sum=r.contributions.reduce((total,d)=>total+d.contribution,0);
+  facts('mathFacts',{'Method':r.method,'Model':r.model_version,'Features':r.feature_version,'Policy':r.policy_version,
+    'Baseline margin':r.baseline.toFixed(8),['Sum of '+r.contributions.length+' contributions']:sum.toFixed(8),
+    'Reconstructed margin':(r.baseline+sum).toFixed(8),'Model margin':r.raw_margin.toFixed(8),
+    'Absolute reconstruction error':r.additivity_error.toExponential(3),'Stored probability':r.probability.toPrecision(12)});
+  $('methodText').textContent='Baseline plus all signed contributions gives the raw margin. LightGBM converts the margin to a score. The saved calibration step gives the probability used by the policy. Threshold comparisons use full precision.';
+  renderDrivers();
+}
+$('driverMode').onchange=renderDrivers;
+$('searchDriver').oninput=renderDrivers;
+function renderDrivers(){
+  if(!report)return;
+  const all=report.contributions,mode=$('driverMode').value,query=$('searchDriver').value.toLowerCase().trim();
+  let items=all.filter(d=>(d.name+' '+d.description+' '+d.group).toLowerCase().includes(query));
+  const up=items.filter(d=>d.contribution>0),down=items.filter(d=>d.contribution<0);
+  if(mode==='top'&&!query)items=[...up.slice(0,4),...down.slice(0,4)];
+  if(mode==='up')items=up;
+  if(mode==='down')items=down;
+  const max=Math.abs(all[0].contribution)||1;
+  $('driverCount').textContent=items.length+' of '+all.length+' features';
+  $('drivers').replaceChildren(...items.map(d=>{
+    const detail=node('details',''),summary=node('summary',''),track=node('span','','track');
+    const value=d.contribution,bar=node('i',''),width=50*Math.abs(value)/max;
+    bar.style.left=(value<0?50-width:50)+'%';bar.style.width=width+'%';
+    const color=value>0?'#a74724':value<0?'#086958':'#53636c';
+    bar.style.background=color;track.append(bar);
+    const impact=node('strong',signed(value));impact.style.color=color;
+    summary.append(node('span',d.name),track,impact);
+    detail.append(summary,node('p',d.description+' / '+d.group.replaceAll('_',' ')+
+      (d.missing?' / Missing input':'')+' / Contribution '+value.toPrecision(7)));
+    return detail;
+  }));
+  $('drivers').scrollTop=0;
+  if(!items.length)$('drivers').append(node('p','No matching drivers. Try All features or clear the search.'));
+  const shown=items.reduce((sum,d)=>sum+d.contribution,0);
+  $('remainder').textContent='Baseline '+signed(report.baseline)+' / Shown '+signed(shown)+' / Remaining '+
+    signed(all.reduce((sum,d)=>sum+d.contribution,0)-shown)+' / Margin '+signed(report.raw_margin);
+}
+
 function clearTrace(){
+  resetExplanation();
   stopWalk();clearTimeout(traceTimer);traceVersion++;selectedTrace=null;stages=[];
   $('lifeBody').hidden=true;$('retry').hidden=true;$('retry').onclick=null;
   for(const id of ['steps','stageFacts','stageTitle','stageHint','identity','facts','retryList','deliveryList',
@@ -324,6 +484,9 @@ $('steps').onkeydown=e=>{
 };
 function renderTrace(info){
   const t=info.trace,p=t?.prediction;
+  selectedTrace.trace_id=info.trace_id;
+  activePrediction=p;
+  $('viewMode').hidden=!p;
   const focus=$('steps').contains(document.activeElement);
   stages=makeStages(info);
   $('lifeBody').hidden=false;
@@ -460,7 +623,7 @@ async function api(path,method='GET',data,key){
     if(r.status===404&&['/preview','/paysim'].includes(path))
       throw Error('Restart the RiskStream launcher to load the current console API.');
     const issue=await r.json().catch(()=>({}));
-    if(r.status===404&&(path.endsWith('/retry')||path.endsWith('/lifecycle'))&&!issue.error)
+    if(r.status===404&&(path.endsWith('/retry')||path.endsWith('/lifecycle')||path.endsWith('/explanation'))&&!issue.error)
       throw Error('Restart the RiskStream launcher to load the current console API.');
     throw Error(issue.error?.message||'Request failed. Refresh the scenario.');
   }

@@ -26,7 +26,7 @@ from riskstream.api.schemas.scoring import (
     TransactionType,
 )
 from riskstream.api.security import Principal
-from riskstream.api.timeline import RETRY, Trace, timeline
+from riskstream.api.timeline import RETRY, TRACE, Trace, timeline
 from riskstream.console.access import (
     COOKIE,
     LIFETIME,
@@ -39,6 +39,7 @@ from riskstream.console.access import (
 )
 from riskstream.console.journal import digest, emit, scoped, snapshot
 from riskstream.console.runner import validate_range
+from riskstream.inference.explanation import ExplanationUnavailable
 from riskstream.storage.database import utc, utcnow
 from riskstream.storage.models import AuditEventRow, ConsoleEvent, ConsoleItem, ConsoleJob, ConsoleSession
 from riskstream.storage.repositories import ieee_replay
@@ -141,6 +142,35 @@ def simulate(request: Request, response: Response, body: Payment, user: Presente
     response.headers["Cache-Control"] = "no-store"
     actor = Principal("console." + digest(user.owner)[:32], frozenset(), None)
     return score(payment, response, actor, get_service(request))
+
+
+@router.get("/scenarios/{scenario}/transactions/{tid}/explanation")
+def explanation(request: Request, response: Response, scenario: str, tid: str, user: Viewer):
+    """Explain only this workspace's committed decision, without consulting outcomes."""
+    response.headers["Cache-Control"] = "no-store"
+    key = ieee_replay.event_key(scenario, tid)
+    with sessions(request)() as s:
+        scoped(s, scenario, user.owner)
+        if s.get(ConsoleItem, (scenario, tid)) is None:
+            raise AppError(404, "payment_missing", "Payment not found in this scenario")
+        row = ieee_replay.lookup(s, scenario, tid)
+        if row is None:
+            raise AppError(409, "pending", "Wait for the decision to commit before explaining it.")
+        result, features, amount = row.result, row.features, float(row.amount)
+        audit = s.scalar(select(AuditEventRow.details).filter_by(subject=key, event_type=TRACE))
+        evidence = (audit or {}).get("explanation", {})
+    # Release the DB connection before attribution. Never select a model from a browser path.
+    state = request.app.state
+    runtime = state.runtimes["ieee_cis"]
+    rollout = state.rollouts.get("ieee_cis")
+    model = runtime.model
+    if result["role"] == "canary":
+        model = rollout.candidate.model if rollout else None
+    try:
+        report = state.explainer.explain(model, runtime.registry, result, features, amount, evidence)
+    except ExplanationUnavailable as exc:
+        raise AppError(409, "explanation_unavailable", str(exc)) from exc
+    return dict(scenario_id=scenario, transaction_id=tid, trace_id=key, **report)
 
 
 @router.get("/scenarios/{scenario}/transactions/{tid}/lifecycle")
