@@ -53,6 +53,38 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #sample:not(:empty),#result{padding:12px;background:#eef7f5;margin:12px 0 0;border-radius:8px;overflow-wrap:anywhere}
 #receipt .row,#retry{margin-top:16px}#receipt h3{font-size:16px}
 @media(max-width:480px){#setup{padding:16px}#payment{grid-template-columns:1fr}}
+#followOption{display:flex;align-items:center;gap:8px}#followOption input{margin:0;width:auto;accent-color:#086958}
+#lookup{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+#lookup button,#lookup input{margin:0;width:auto}#lookup input{min-width:125px;flex:1}
+#pin{color:#086958;overflow-wrap:anywhere}#feed button{padding:2px 5px;color:#086958}
+#inspect{width:min(1120px,96vw);max-height:94vh;padding:0;overflow:auto;overscroll-behavior:contain}
+.lifeHead{background:#122d38;color:white;padding:15px 22px}.lifeHead button{background:transparent;border-color:#799297}
+.lifeHead small{color:#96ecd4}#selected{font-size:21px;overflow-wrap:anywhere}
+#lifeNotice{padding:9px 22px;background:#edf5f2;overflow-wrap:anywhere}
+#lifeBody{display:grid;grid-template-columns:320px minmax(0,1fr)}
+#lifeBody aside,.evidence{padding:20px;min-width:0}
+#lifeBody aside{background:#f6f9f8;border-right:1px solid #dbe6e3;align-self:start;position:sticky;top:0}
+#verdict{font-size:23px;font-weight:700}#inspect dl{font-size:13px;grid-template-columns:minmax(0,auto) minmax(0,1fr)}
+#inspect dt,#inspect dd{padding:6px 3px;overflow-wrap:anywhere}
+#inspect details{padding:10px 0;border-top:1px solid #dae6e3}
+#inspect summary{font-weight:600;color:#086958}
+#stepBar{display:flex;gap:4px;margin:16px 0 10px}
+#stepBar button{flex:1;background:#edf3f2;border:none;color:#4e6872;font-size:12px;padding:8px 2px}
+#stepBar button[aria-current=true]{background:#086958;color:white}
+#steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}
+#steps button{display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;padding:7px 9px;border-color:#e0e9e7}
+#steps button[aria-current=step]{background:#e6f6f1;border-color:#087d68}
+#steps i{display:grid;place-items:center;background:#e9eeef;font:600 12px "Segoe UI",sans-serif;min-width:24px;height:24px;border-radius:50%}
+#steps .completed i{background:#086958;color:white}#steps .reported i{background:#296487;color:white}
+#steps .retry_pending i,#steps .failed i{background:#a74a17;color:white}
+#steps span{margin-left:auto;font-size:11px;color:#506775;text-align:right;font-weight:400}
+#stageCard{padding:14px 16px;background:#f4f8f7;border-radius:8px;margin-top:12px}
+#stageCard b{font-size:16px}#stepIndex{color:#486473;font-size:12px}
+#deliveryList,#retryList{max-height:300px;overflow:auto;overflow-wrap:anywhere}
+#deliveryList p,#retryList p{border-bottom:1px solid #dae6e3;padding:7px 0}
+#inspect button:focus-visible{outline:3px solid #db9f47;outline-offset:2px}
+@media(max-width:800px){#lifeBody{grid-template-columns:minmax(0,1fr)}#lifeBody aside{position:static}#lifeBody aside,.evidence,.lifeHead{padding:14px}}
+@media(max-width:600px){#steps{grid-template-columns:minmax(0,1fr)}#stepBar button{font-size:11px}#inspect button{padding:7px}#stepBar button{padding:6px 1px}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -89,6 +121,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <label id="quantity">Payments<input name="count" type="number" min="1" max="10000" value="1" required></label>
 <label id="pace">Target per second<input name="rate" type="number" min="1" max="50" value="1" required></label>
 <div class="wide"><button type="button" id="preview">Preview range</button><div id="sample" role="status"></div></div>
+<label class="wide" id="followOption"><input id="follow" type="checkbox" checked>Open lifecycle when the payment enters the queue</label>
 <button id="submitReplay" class="primary">Replay payment</button></form></div>
 <div id="manual" hidden>
 <b>PaySim custom payment</b>
@@ -118,7 +151,9 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <div class="grid">
 <section id="activity"><div class="row"><h2>Transaction activity</h2>
 <select id="filter" aria-label="Filter decisions"><option value="">All decisions</option><option>APPROVE</option><option>REVIEW</option><option>DECLINE</option></select></div>
-<p>Latest 100 decisions &middot; Select an ID to inspect</p>
+<form id="lookup" hidden><input id="lookupId" aria-label="Transaction ID in this scenario" placeholder="Transaction ID, e.g. ieee_3405305" maxlength="64" required>
+<button>View lifecycle</button><button type="button" id="pin" hidden></button></form>
+<p>Latest 100 decisions &middot; Look up any queued ID in this scenario</p>
 <div class="scroll"><table><thead><tr><th>Transaction</th><th>Risk</th><th>Decision</th><th>Local time</th></tr></thead><tbody id="rows"></tbody></table><p id="none">Awaiting committed decisions</p></div></section>
 <section><h2>Risk distribution</h2><p>Payments by predicted fraud probability</p><div id="chart"></div>
 <p>Each bar spans 10 percentage points. The last includes 100%.</p></section>
@@ -126,7 +161,24 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <ol id="feed" class="scroll"></ol><p id="empty">No checkpoints yet.</p></section>
 <section id="system"><h2>System health</h2><p id="checked">Checking services...</p><dl id="deps"></dl></section>
 </div></div></div>
-<dialog id="inspect" aria-labelledby="selected"><button class="close" aria-label="Close">&times;</button><small>COMMITTED DECISION</small><h2 id="selected"></h2><dl id="facts"></dl><button id="retry">Retry at scoring API</button><p role="status" id="retryMessage"></p></dialog>
+<dialog id="inspect" aria-labelledby="selected">
+<div class="row lifeHead"><div><small>IEEE-CIS &nbsp; / &nbsp; TRANSACTION LIFECYCLE</small><h2 id="selected"></h2></div>
+<div class="row"><button id="reloadTrace">Refresh trace</button><button class="close" aria-label="Close lifecycle">&times;</button></div></div>
+<p id="lifeNotice" role="status"></p>
+<div id="lifeBody" hidden>
+<aside><div id="verdict"></div><dl id="facts"></dl>
+<details><summary>Identifiers and versions</summary><dl id="identity"></dl></details>
+<button id="retry" hidden>Retry at scoring API</button><p role="status" id="retryMessage"></p></aside>
+<div class="evidence">
+<div class="row"><h2>Payment journey</h2><div class="row"><button id="playTrace">Play walkthrough</button><button id="resetTrace">Restart</button></div></div>
+<p>Playback highlights stored evidence. Replay processing continues independently.</p>
+<div id="stepBar" aria-label="Journey phases" role="group"></div>
+<div id="steps" aria-label="Processing stages" role="group"></div>
+<div class="row"><button id="prevStep">Previous</button><span id="stepIndex" aria-live="polite"></span><button id="nextStep">Next</button></div>
+<div id="stageCard"><b id="stageTitle"></b><p id="stageHint"></p><dl id="stageFacts"></dl></div>
+<details id="attempts"><summary id="retryTitle">Scoring retries</summary><div id="retryList"></div></details>
+<details id="journal"><summary id="journalTitle">Delivery history</summary><div id="deliveryList"></div></details>
+</div></div></dialog>
 </main>
 <script>
 const $=id=>document.getElementById(id), root='/v1/console';
@@ -140,14 +192,181 @@ function node(tag,text,cls=''){
 function facts(id,values){
   $(id).replaceChildren(...Object.entries(values).flatMap(([key,value])=>[node('dt',key),node('dd',value)]));
 }
+const phases=['Source','Broker','Scoring','Delivery','Outcome'];
+const journey=[
+  ['queued_for_broker','Queued',0,'The runner registered this payment for publication.'],
+  ['generated','Event generated',0,'Generation time comes from the worker delivery record.'],
+  ['broker_acknowledged','Broker acknowledgement',1,'The producer recorded a successful broker acknowledgement.'],
+  ['ingested','Broker record',1,'The worker reported the topic, partition and offset.'],
+  ['received','Worker received',1,'Receipt time comes from the worker.'],
+  ['request_validated','Input validation',2,'The scoring API accepted the payment format.'],
+  ['features_prepared','Feature preparation',2,'The scoring pipeline transformed the historical inputs.'],
+  ['prediction_generated','Model prediction',2,'The model produced a calibrated risk estimate.'],
+  ['policy_applied','Policy decision',2,'The serving policy selected an action.'],
+  ['committed','Decision stored',3,'The stored prediction confirms persistence. The checkpoint time is recorded inside the transaction.'],
+  ['outbox_published','Result publication',3,'The relay records publication separately from scoring.'],
+  ['outcome_received','Simulated outcome',4,'Only outcomes released by the scenario clock are visible.']
+];
+const friendly=id=>journey.find(row=>row[0]===id)?.[1]||id.replaceAll('_',' ');
+const stamp=at=>at?new Date(at).toISOString().replace('T',' ').replace('Z',' UTC'):'Not recorded';
+let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=0,stages=[];
+function stopWalk(){
+  clearInterval(walkTimer);walkTimer=null;$('playTrace').textContent='Play walkthrough';
+}
+function clearTrace(){
+  stopWalk();clearTimeout(traceTimer);traceVersion++;selectedTrace=null;stages=[];
+  $('lifeBody').hidden=true;$('retry').hidden=true;$('retry').onclick=null;
+  for(const id of ['steps','stageFacts','stageTitle','stageHint','identity','facts','retryList','deliveryList',
+    'selected','verdict','lifeNotice','retryMessage','retryTitle','journalTitle'])$(id).replaceChildren();
+  for(const el of $('inspect').querySelectorAll('details'))el.open=false;
+}
+$('inspect').onclose=()=>{if(!$('inspect').open)clearTrace()};
+$('lookup').onsubmit=e=>{
+  e.preventDefault();
+  if(job)inspect({scenario_id:job.scenario_id,transaction_id:$('lookupId').value.trim()});
+};
 function inspect(e){
-  const d=e.details;
+  if(!job||e.scenario_id!==job.scenario_id)return;
+  followScenario=null;clearTrace();stageIndex=0;selectedTrace=e;
   $('selected').textContent=e.transaction_id;
-  facts('facts',{'Decision':d.decision,'Fraud probability':percent(d.fraud_probability),
-    'Model':d.model_version,'Serving role':d.role,'Policy':d.policy_version,
-    'Replay time (s)':e.event_time_s,'Recorded':new Date(e.recorded_at).toLocaleString(),
-    'Checkpoint':e.cursor,'Trace ID':e.trace_id,'Scenario':e.scenario_id});
-  enableRetry(e);$('inspect').showModal();
+  $('inspect').showModal();$('inspect').scrollTop=0;loadTrace();
+}
+$('reloadTrace').onclick=()=>loadTrace();
+async function loadTrace(){
+  const e=selectedTrace;
+  if(!e)return;
+  const n=++traceVersion;
+  $('lifeNotice').textContent='Checking transaction evidence...';
+  try{
+    const info=await api('/scenarios/'+e.scenario_id+'/transactions/'+encodeURIComponent(e.transaction_id)+'/lifecycle');
+    if(n!==traceVersion)return;
+    if(info.transaction_id!==e.transaction_id||info.scenario_id!==e.scenario_id||
+      (e.trace_id&&e.trace_id!==info.trace_id))throw Error('Trace identity mismatch. Refresh the scenario.');
+    renderTrace(info);
+    $('pin').hidden=false;$('pin').textContent='Reopen '+e.transaction_id;
+    $('pin').onclick=()=>inspect(e);
+  }catch(err){
+    if(n!==traceVersion)return;
+    stopWalk();$('lifeNotice').textContent=($('lifeBody').hidden?'':'Showing previous evidence. ')+err.message;
+  }
+}
+function traceChanged(e){
+  if(selectedTrace&&(e.transaction_id===selectedTrace.transaction_id||e.kind==='clock_advanced'||e.kind==='failed')){
+    clearTimeout(traceTimer);traceTimer=setTimeout(loadTrace,180);
+  }
+}
+function makeStages(info){
+  const t=info.trace;
+  const attempt=t?.stages.find(s=>s.stage_id==='ingested')?.details.event_id;
+  return journey.map(([id,title,phase,hint])=>{
+    const recorded=t?.stages.find(s=>s.stage_id===id);
+    if(recorded){
+      const details={...recorded.details};
+      if(id==='committed'){
+        const saved=info.checkpoints.find(c=>c.kind==='decision_committed');
+        if(saved)details['Journal timestamp']=stamp(saved.recorded_at);
+      }
+      if(id==='prediction_generated')details['Predicted risk']=percent(t.prediction.fraud_probability);
+      if(id==='policy_applied'){
+        details['Policy version']=t.prediction.policy_version;
+        if(t.prediction.review_threshold!=null)details['Review cutoff']=percent(t.prediction.review_threshold);
+        if(t.prediction.decline_threshold!=null)details['Decline cutoff']=percent(t.prediction.decline_threshold);
+      }
+      const note=id==='outbox_published'&&recorded.status==='completed'&&info.checkpoints.some(c=>c.kind==='relay_retry_pending')
+        ?'Publication recovered after a failed relay attempt. See delivery history for the recorded sequence.':hint;
+      return {...recorded,details,title,phase,hint:note};
+    }
+    const producer=id==='queued_for_broker'||id==='broker_acknowledged';
+    const event=producer&&info.checkpoints.findLast(c=>c.kind===id&&(!attempt||attempt===c.attempt_id));
+    if(event)return {title,phase,hint,status:'completed',service:'Replay runner',at:event.recorded_at,
+      details:{checkpoint:event.cursor,attempt:event.attempt_id}};
+    const outcome=id==='outcome_received';
+    const failed=!t&&info.state==='failed'&&producer;
+    const status=failed?'failed':outcome?'unreleased':t?'unknown':'pending';
+    const note=failed?'Replay failed. No matching acknowledgement is available.':
+      outcome?'No simulated outcome has been released. Fraud status remains unknown.':
+      t?'This stage has no matching evidence in the available history.':'Waiting for evidence. Scoring substeps appear together at commit.';
+    return {title,phase,status,hint:note,details:{}};
+  });
+}
+function showStage(i,focus=false){
+  stageIndex=Math.max(0,Math.min(i,stages.length-1));
+  const s=stages[stageIndex];if(!s)return;
+  Array.from($('steps').children).forEach((b,j)=>b.setAttribute('aria-current',j===stageIndex?'step':'false'));
+  Array.from($('stepBar').children).forEach((b,j)=>b.setAttribute('aria-current',String(j===s.phase)));
+  $('stepIndex').textContent='Stage '+(stageIndex+1)+' of '+stages.length;
+  $('prevStep').disabled=!stageIndex;$('nextStep').disabled=stageIndex===stages.length-1;
+  $('stageTitle').textContent=s.title+' / '+s.status.replaceAll('_',' ');
+  $('stageHint').textContent=s.hint;
+  const details={};
+  if(s.service)details.Service=s.service;
+  if(s.service)details['Recorded time']=stamp(s.at);
+  if(s.duration_ms!=null)details.Duration=s.duration_ms+' ms';
+  for(const [k,v] of Object.entries(s.details))details[k.replaceAll('_',' ')]=String(v);
+  facts('stageFacts',details);
+  if(focus)$('steps').children[stageIndex].focus();
+  if($('nextStep').disabled)stopWalk();
+}
+function chooseStage(i,focus=false){stopWalk();showStage(i,focus)}
+$('prevStep').onclick=()=>chooseStage(stageIndex-1);
+$('nextStep').onclick=()=>chooseStage(stageIndex+1);
+$('resetTrace').onclick=()=>chooseStage(0);
+$('playTrace').onclick=()=>{
+  if(walkTimer)return stopWalk();
+  if(stageIndex===stages.length-1)showStage(0);
+  $('playTrace').textContent='Pause walkthrough';
+  walkTimer=setInterval(()=>showStage(stageIndex+1),2400);
+};
+$('steps').onkeydown=e=>{
+  const targets={ArrowDown:stageIndex+1,ArrowRight:stageIndex+1,ArrowUp:stageIndex-1,
+    ArrowLeft:stageIndex-1,Home:0,End:stages.length-1};
+  if(Object.hasOwn(targets,e.key)){e.preventDefault();chooseStage(targets[e.key],true)}
+};
+function renderTrace(info){
+  const t=info.trace,p=t?.prediction;
+  const focus=$('steps').contains(document.activeElement);
+  stages=makeStages(info);
+  $('lifeBody').hidden=false;
+  const origin=t?({legacy:'Legacy record',http:'HTTP scoring',worker_reported:'Worker-reported delivery'})[t.origin]:'Awaiting commit';
+  $('lifeNotice').textContent=origin+' / Scenario '+info.state+' / Snapshot #'+info.cursor+
+    ' / Scoring steps are recorded at commit.';
+  $('verdict').textContent=p?p.decision+' / '+percent(p.fraud_probability):'No decision yet';
+  $('verdict').className=p?.decision||'';
+  const commit=info.checkpoints.find(c=>c.kind==='decision_committed');
+  const outcome=t?.stages.find(s=>s.stage_id==='outcome_received');
+  facts('facts',p?{'Amount':fmt(t.amount)+' units','Risk level':p.risk_level,'Serving role':p.role,
+    'Scoring time':p.latency.total_ms+' ms','Event time':fmt(t.event_time_s)+' s',
+    'Scored at':stamp(p.scored_at),'Commit checkpoint':commit?'#'+commit.cursor:'Unavailable',
+    'Scenario clock':t.simulation_time?stamp(t.simulation_time):'Not advanced',
+    'Simulated outcome':outcome?(outcome.details.is_fraud?'Fraud':'Legitimate'):'Unknown'}:{'State':info.state});
+  facts('identity',{'Scenario':info.scenario_id,'Trace ID':info.trace_id,...(p?{
+    Model:p.model_version,Policy:p.policy_version,Features:p.feature_version}:{})});
+  if(p&&$('retry').hidden&&user.role!=='viewer')enableRetry(info);
+  $('stepBar').replaceChildren(...phases.map((label,i)=>{
+    const b=node('button',label);b.onclick=()=>chooseStage(stages.findIndex(s=>s.phase===i),true);return b;
+  }));
+  $('steps').replaceChildren(...stages.map((s,i)=>{
+    const b=node('button','',s.status);
+    b.append(node('i',i+1),node('b',s.title),node('span',s.status.replaceAll('_',' ')));
+    b.onclick=()=>chooseStage(i);return b;
+  }));
+  showStage(stageIndex,focus);
+  const retries=t?.retries||[];
+  $('retryTitle').textContent='Scoring retries ('+info.retry_count+')';
+  $('retryList').replaceChildren();
+  if(!retries.length)$('retryList').append(node('p','No accepted scoring retries recorded.'));
+  retries.slice().reverse().forEach((attempt,i)=>{
+    const box=node('details','');
+    box.append(node('summary','Attempt '+(info.retry_count-i)+' / '+stamp(attempt.at(-1)?.at)));
+    for(const step of attempt)box.append(node('p',[friendly(step.stage_id),step.service,step.status,stamp(step.at),
+      ...Object.entries(step.details).map(([k,v])=>k+' '+v)].join(' / ')));
+    $('retryList').append(box);
+  });
+  if(info.retry_count>25)$('retryList').append(node('p','Showing the latest 25 attempts.'));
+  $('journalTitle').textContent='Delivery history'+(info.truncated?' / latest 100':'');
+  $('deliveryList').replaceChildren(...info.checkpoints.map(c=>node('p',
+    '#'+c.cursor+' / '+friendly(c.kind)+' / '+stamp(c.recorded_at)+(c.attempt_id?' / '+c.attempt_id:''))));
+  if(!info.checkpoints.length)$('deliveryList').append(node('p','No delivery checkpoints available.'));
 }
 function activity(){
   const rows=$('rows'),filter=$('filter').value;
@@ -215,11 +434,12 @@ $('filter').onchange=activity;
 $('create').onclick=()=>$('setup').showModal();
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
 function resetView(){
-  job=null;clearTimeout(renderTimer);renderTimer=null;
+  followScenario=null;job=null;clearTimeout(renderTimer);renderTimer=null;
   $('details').hidden=$('change').hidden=true;
   $('state').textContent='';$('status').textContent='No stream';
   $('filter').value='';$('feed').replaceChildren();$('empty').hidden=false;
-  $('inspect').close();$('retry').onclick=null;$('retryMessage').textContent='';$('facts').replaceChildren();$('selected').textContent='';
+  $('inspect').close();clearTrace();$('lookup').hidden=$('pin').hidden=true;
+  $('pin').onclick=null;$('pin').textContent='';$('lookupId').value='';
   data={totals:{APPROVE:0,REVIEW:0,DECLINE:0},bins:Array(10).fill(0),recent:[]};draw();
 }
 function closeFeed(){source?.close();source=null}
@@ -238,10 +458,10 @@ async function api(path,method='GET',data,key){
   if(!r.ok){
     if(r.status===401)lock();
     if(r.status===404&&['/preview','/paysim'].includes(path))
-      throw Error('Restart the RiskStream launcher to load the simulator API.');
+      throw Error('Restart the RiskStream launcher to load the current console API.');
     const issue=await r.json().catch(()=>({}));
-    if(r.status===404&&path.endsWith('/retry')&&!issue.error)
-      throw Error('Restart the RiskStream launcher to load the simulator API.');
+    if(r.status===404&&(path.endsWith('/retry')||path.endsWith('/lifecycle'))&&!issue.error)
+      throw Error('Restart the RiskStream launcher to load the current console API.');
     throw Error(issue.error?.message||'Request failed. Refresh the scenario.');
   }
   return r.status===204?null:r.json();
@@ -268,19 +488,32 @@ function paint(){
   $('change').hidden=user.role==='viewer'||['completed','draining'].includes(job.state);
   $('change').textContent=['paused','failed'].includes(job.state)?'Resume':'Pause';controls();
 }
+function followPayment(e){
+  if(followScenario!==e.scenario_id||!e.transaction_id)return;
+  followScenario=null;
+  if(!$('setup').open&&!$('inspect').open)inspect(e);
+}
 function add(e){
+  followPayment(e);
   const li=document.createElement('li'),num=document.createElement('code'),title=document.createElement('strong'),note=document.createElement('small');
   num.textContent='#'+e.cursor;title.textContent=e.kind.replaceAll('_',' ');
   note.textContent=[e.transaction_id,e.details.decision,new Date(e.recorded_at).toLocaleTimeString()].filter(Boolean).join(' · ');
+  if(e.transaction_id){
+    const link=node('button',e.transaction_id);
+    link.onclick=()=>inspect(e);
+    note.replaceChildren(link,' '+new Date(e.recorded_at).toLocaleTimeString());
+  }
   li.append(num,title,note);$('feed').prepend(li);$('empty').hidden=true;
   if($('feed').children.length>100)$('feed').lastChild.remove();
 }
-async function openJob(id){
+async function openJob(id,follow=false){
   $('error').textContent='';const n=++token;closeFeed();resetView();controls();$('status').textContent='Connecting';
   const snap=await api('/scenarios/'+id+'/overview');
   if(n!==token)return;
-  data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
+  followScenario=follow?id:null;
+  $('lookup').hidden=false;data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
   paint();
+  if(follow&&data.recent.length)followPayment(data.recent[0]);
   const stream=new EventSource(root+'/scenarios/'+id+'/events?after='+cursor);source=stream;
   stream.onopen=()=>{if(n===token){$('status').textContent='Live feed connected';controls()}};
   stream.onerror=()=>{if(n!==token)return;$('status').textContent='Disconnected · retrying';controls();
@@ -292,28 +525,29 @@ async function openJob(id){
     if(e.scenario_id!==id||e.cursor<=cursor)return;
     if(e.cursor!==cursor+1){openJob(id).catch(problem);return}
     cursor=e.cursor;add(e);
-    if(cursor>job.cursor){delta(e);Object.assign(job,{cursor,state:e.state,counters:e.counters,revision:e.revision});
+    if(cursor>job.cursor){traceChanged(e);delta(e);Object.assign(job,{cursor,state:e.state,counters:e.counters,revision:e.revision});
       if(!renderTimer)renderTimer=setTimeout(()=>{renderTimer=null;paint();draw()},150);
     }
   });
 }
-async function recent(id){
+async function recent(id,follow=false){
   $('error').textContent='';const version=++token;closeFeed();resetView();controls();
   const list=await api('/scenarios?limit=100');if(version!==token)return;
   $('welcome').hidden=!!list.length;$('recent').replaceChildren();
   for(const item of list)$('recent').add(new Option(item.split+' / '+item.count+' payments / '+item.scenario_id.slice(3,11),item.scenario_id));
   if(list.length){
     $('recent').value=list.some(x=>x.scenario_id===id)?id:list[0].scenario_id;
-    await openJob($('recent').value);
+    await openJob($('recent').value,follow&&$('recent').value===id);
   }
 }
 async function command(path,body){
   if(busy||!user)return;
   const session=user;
   busy=true;controls();$('error').textContent='';
+  const follow=!path&&mode==='single'&&$('follow').checked;
   const signature=JSON.stringify([path,body]);
   if(!retryKey||requestSignature!==signature){requestSignature=signature;retryKey=crypto.randomUUID()}
-  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;if(!path)$('setup').close();await recent(result.scenario_id)}
+  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;if(!path)$('setup').close();await recent(result.scenario_id,follow)}
   catch(e){if($('setup').open)message(e.message);else problem(e)}finally{busy=false;controls()}
 }
 async function ready(info){
@@ -332,7 +566,7 @@ function switchMode(next){
   for(const id of ['single','batch','custom'])$(id).setAttribute('aria-pressed',String(id===mode));
   $('canonical').hidden=mode==='custom';$('manual').hidden=mode!=='custom';
   const single=mode==='single',fields=$('start').elements;
-  $('quantity').hidden=$('pace').hidden=single;
+  $('quantity').hidden=$('pace').hidden=single;$('followOption').hidden=!single;
   fields.count.value=single?1:32;fields.rate.value=single?1:5;
   $('preset').textContent=single?'Use demo payment':'Use demo cohort';
   $('submitReplay').textContent=single?'Replay payment':'Start batch';
@@ -406,6 +640,8 @@ function enableRetry(e){
       const result=await api(path,'POST',undefined,attempt.key);
       if(retryAttempt!==attempt)return;
       retryAttempt=null;
+      if(selectedTrace?.transaction_id!==e.transaction_id||selectedTrace.scenario_id!==e.scenario_id)return;
+      traceChanged(e);
       $('retryMessage').style.color='#086958';
       $('retryMessage').textContent='Original '+result.decision+' returned. One duplicate recorded, no additional score.';
     }catch(err){if(retryAttempt===attempt)$('retryMessage').textContent=err.message}

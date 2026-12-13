@@ -49,6 +49,12 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
                 if first[-1]["kind"] == "broker_acknowledged":
                     break
         assert first[0]["kind"] == "created"
+    tid = next(e["transaction_id"] for e in first if e["kind"] == "broker_acknowledged")
+    lifecycle = f"{path}/transactions/{tid}/lifecycle"
+    pending = client.get(lifecycle).raise_for_status().json()
+    assert pending["trace"] is None
+    assert [e["kind"] for e in pending["checkpoints"]] == ["queued_for_broker", "broker_acknowledged"]
+    assert len({e["attempt_id"] for e in pending["checkpoints"]}) == 1
     pause = client.post(path + "/pause", json={"revision": 1}, headers=headers).raise_for_status().json()
     assert pause["state"] == "paused" and pause["counters"]["published"] == 10
     assert not runner.tick()
@@ -67,8 +73,20 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     worker = IEEEScoringProcessor(client, key)
     consumer_runner = ConsumerRunner(source, worker, DeadLetterPublisher(prod, cfg.topic_dlq, worker.name, group), cfg)
     assert consumer_runner.run(max_messages=33, idle_exit_s=15) == {"applied": 32, "duplicate": 1}
+    scored = client.get(lifecycle).raise_for_status().json()
+    assert scored["trace"]["stages"][-1]["status"] == "pending"
+    assert scored["trace"]["origin"] == "worker_reported"
+    assert "is_fraud" not in str(scored)
     assert OutboxRelay(postgres_engine, FakeProducer(fail_all=True), cfg).publish_batch()["failed"] == 32
+    delayed = client.get(lifecycle).raise_for_status().json()
+    assert delayed["trace"]["stages"][-1]["status"] == "retry_pending"
     assert OutboxRelay(postgres_engine, prod, cfg).publish_batch()["published"] == 32
+    recovered = client.get(lifecycle).raise_for_status().json()
+    reference = client.get(f"/v1/ieee-cis/transactions/{tid}/timeline?scenario_id={sid}",
+                           headers={"X-API-Key": key}).raise_for_status().json()
+    assert recovered["trace"] == reference
+    assert reference["stages"][-1]["status"] == "completed"
+    assert [e["kind"] for e in recovered["checkpoints"]][-2:] == ["relay_retry_pending", "outbox_published"]
     finished = client.get(path).raise_for_status().json()
     assert finished["state"] == "completed"
     assert finished["counters"] == dict(published=32, committed=32, duplicates=1, relayed=32, relay_failures=32)
@@ -91,6 +109,12 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
     assert sum(e["kind"] == "outcome_received" for e in rows) == clock["observed"]
     assert all("is_fraud" not in e["details"] for e in rows if e["kind"] != "outcome_received")
     assert len({e["trace_id"] for e in rows if e["kind"] == "decision_committed"}) == 32
+
+    for event in rows:
+        if event["kind"] == "outcome_received":
+            released = client.get(f"{path}/transactions/{event['transaction_id']}/lifecycle").json()
+            assert released["trace"]["stages"][-1]["details"]["is_fraud"] == event["details"]["is_fraud"]
+            break
 
     single = {"split": "val", "offset": 746, "count": 1, "rate": 1}
     preview = "/v1/console/preview"
@@ -120,6 +144,10 @@ def test_browser_replay(live_api, broker_env, postgres_engine):  # noqa: F811
         assert client.post(retry, headers=headers).raise_for_status().json() == original["details"]
     after = client.get(single_path + "/overview").raise_for_status().json()
     assert after["job"]["counters"] == dict(published=1, committed=1, relayed=1, duplicates=1, relay_failures=0)
+    history = client.get(retry.removesuffix("retry") + "lifecycle").raise_for_status().json()
+    assert history["retry_count"] == len(history["trace"]["retries"]) == 1
+    assert history["trace"]["retries"][0][-1]["stage_id"] == "original_returned"
+    assert history["trace_id"] == original["trace_id"]
     assert before["totals"] == after["totals"]
     assert client.post(single_path + "/transactions/another/retry", headers=headers).status_code == 409
     assert client.post(retry, headers=headers | {"X-IEEE-Delivery": "fake"}).status_code == 422

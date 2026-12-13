@@ -11,7 +11,7 @@ import anyio
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from riskstream.api.dependencies import get_service
@@ -26,7 +26,7 @@ from riskstream.api.schemas.scoring import (
     TransactionType,
 )
 from riskstream.api.security import Principal
-from riskstream.api.timeline import Trace
+from riskstream.api.timeline import RETRY, Trace, timeline
 from riskstream.console.access import (
     COOKIE,
     LIFETIME,
@@ -40,7 +40,7 @@ from riskstream.console.access import (
 from riskstream.console.journal import digest, emit, scoped, snapshot
 from riskstream.console.runner import validate_range
 from riskstream.storage.database import utc, utcnow
-from riskstream.storage.models import ConsoleEvent, ConsoleJob, ConsoleSession
+from riskstream.storage.models import AuditEventRow, ConsoleEvent, ConsoleItem, ConsoleJob, ConsoleSession
 from riskstream.storage.repositories import ieee_replay
 from riskstream.streaming.ieee_replay import payments
 
@@ -141,6 +141,36 @@ def simulate(request: Request, response: Response, body: Payment, user: Presente
     response.headers["Cache-Control"] = "no-store"
     actor = Principal("console." + digest(user.owner)[:32], frozenset(), None)
     return score(payment, response, actor, get_service(request))
+
+
+@router.get("/scenarios/{scenario}/transactions/{tid}/lifecycle")
+def lifecycle(request: Request, response: Response, scenario: str, tid: str, user: Viewer):
+    """Join producer evidence to the clock-gated scoring trace, including in-flight items."""
+    response.headers["Cache-Control"] = "no-store"
+    with sessions(request)() as s:
+        job = scoped(s, scenario, user.owner)
+        if s.get(ConsoleItem, (scenario, tid)) is None:
+            raise AppError(404, "payment_missing", "No queued payment with that ID in this scenario")
+        key = ieee_replay.event_key(scenario, tid)
+        query = select(ConsoleEvent.payload).where(
+            ConsoleEvent.scenario_id == scenario, ConsoleEvent.cursor <= job.cursor,
+            ConsoleEvent.payload["transaction_id"].as_string() == tid,
+            ConsoleEvent.payload["kind"].as_string().in_((
+                "queued_for_broker", "broker_acknowledged", "decision_committed",
+                "duplicate", "relay_retry_pending", "outbox_published",
+            )),
+        ).order_by(ConsoleEvent.cursor.desc()).limit(101)
+        events = list(s.scalars(query))
+        # Do not forward journal details. Only timeline() can release an outcome.
+        fields = ("cursor", "kind", "recorded_at", "attempt_id", "event_time_s")
+        checkpoints = [{k: event.get(k) for k in fields} for event in reversed(events[:100])]
+        row = ieee_replay.lookup(s, scenario, tid)
+        trace = timeline(s, row, retry_limit=25) if row else None
+        retry_count = s.scalar(select(func.count()).select_from(AuditEventRow).filter_by(
+            subject=key, event_type=RETRY)) if row else 0
+        return dict(scenario_id=scenario, transaction_id=tid, trace_id=key, cursor=job.cursor,
+                    state=job.state, checkpoints=checkpoints, truncated=len(events) > 100,
+                    trace=trace, retry_count=retry_count)
 
 
 @router.post("/scenarios/{scenario}/transactions/{tid}/retry")

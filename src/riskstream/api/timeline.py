@@ -94,12 +94,17 @@ class Trace:
                         {"origin": self.origin, "stages": [s.model_dump(mode="json") for s in self.stages]})
 
 
-def timeline(session: Session, row: IEEEReplayRow) -> Timeline:
+def timeline(session: Session, row: IEEEReplayRow, *, retry_limit: int | None = None) -> Timeline:
     key = ieee_replay.event_key(row.scenario_id, row.transaction_id)
     origin, stages, retries = "legacy", [], []
     events = select(AuditEventRow).where(
         AuditEventRow.subject == key, AuditEventRow.event_type.in_([TRACE, RETRY])
     ).order_by(AuditEventRow.id)
+    if retry_limit is not None:
+        latest = select(AuditEventRow.id).where(
+            AuditEventRow.subject == key, AuditEventRow.event_type == RETRY
+        ).order_by(AuditEventRow.id.desc()).limit(retry_limit)
+        events = events.where((AuditEventRow.event_type == TRACE) | AuditEventRow.id.in_(latest))
     for audit in session.scalars(events):
         if audit.event_type == TRACE:
             origin, stages = audit.details["origin"], audit.details["stages"]
