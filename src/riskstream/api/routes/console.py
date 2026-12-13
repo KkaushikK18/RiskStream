@@ -150,6 +150,27 @@ def simulate(request: Request, response: Response, body: Payment, user: Presente
 Rate = Annotated[float | None, Query(ge=0, le=1, allow_inf_nan=False)]
 
 
+@router.get("/scenarios/{scenario}/performance")
+def performance(request: Request, response: Response, scenario: str, user: Viewer,
+                transaction_id: str | None = Query(None, pattern=IDENTIFIER),
+                role: Literal["champion", "canary"] = "champion"):
+    """Observed performance for a single serving cohort within the verified scenario."""
+    from riskstream.monitoring.ieee_live import report
+    from riskstream.storage.models import IEEEClockRow
+
+    response.headers["Cache-Control"] = "no-store"
+    with sessions(request)() as s:
+        job = scoped(s, scenario, user.owner)
+        row = s.get(IEEEClockRow, scenario)
+        if row is None:
+            raise AppError(409, "clock_required", "Advance the simulation clock to begin monitoring.")
+        if (row.split != job.spec["split"] or row.start_offset != job.spec["offset"]
+                or row.scored_count != job.spec["count"] or utc(row.epoch) != request.app.state.cfg.simulation_epoch
+                or clock.anchor(s, job, utc(row.epoch)) is None):
+            raise AppError(409, "clock_range", "The saved clock does not match this replay.")
+        return report(s, scenario, None, None, transaction_id, role, include_drift=False)
+
+
 @router.get("/scenarios/{scenario}/transactions/{tid}/policy-lab")
 def policy_comparison(request: Request, response: Response, scenario: str, tid: str, user: Viewer,
                       review: Rate = None, decline: Rate = None, capacity: Rate = None,

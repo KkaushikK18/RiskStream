@@ -46,7 +46,7 @@ def public_metrics(section: dict) -> dict:
 
 
 def report(session: Session, scenario: str, model_version: str | None, policy_version: str | None,
-           transaction_id: str | None, role: str) -> dict:
+           transaction_id: str | None, role: str, *, include_drift: bool = True) -> dict:
     clock = session.get(IEEEClockRow, scenario)
     if clock is None:
         raise AppError(404, "clock_not_found", "Start the scenario clock before monitoring")
@@ -98,11 +98,7 @@ def report(session: Session, scenario: str, model_version: str | None, policy_ve
                                       cost_matrix=CostMatrix.from_config(dataset="ieee_cis"), review_limit=limit)
     mature = frame.filter(pl.col("event_time") + maturity <= now)
     observed = frame["label_time"].count()
-    shifts = distribution(session, frame)
-    signal = None
-    if shifts["evaluated"]:
-        signal = shifts["score"]["status"] == "drifted" or shifts["features_drifted"] > 0
-    return {
+    result = {
         "scenario_id": scenario, "role": role, "model_version": model, "policy_version": policy,
         "feature_version": feature, "split": clock.split, "as_of": now,
         "maturity_hours": stats["meta"]["maturity_hours"], "weekly_minimum": stats["meta"]["min_matured"],
@@ -112,6 +108,20 @@ def report(session: Session, scenario: str, model_version: str | None, policy_ve
                 (pl.col("decision") == "REVIEW") & ~pl.col("label_is_fraud")).height,
             "known_approved_fraud": mature.filter((pl.col("decision") == "APPROVE") & pl.col("label_is_fraud")).height,
         },
-        "weeks": [public_metrics(w) for w in stats["weeks"]], "drift": shifts,
-        "retraining": {"mode": "offline", "investigate_drift": signal},
+        "weeks": [public_metrics(w) for w in stats["weeks"]],
     }
+    if not include_drift:
+        by_decision = {}
+        for decision in ("APPROVE", "REVIEW", "DECLINE"):
+            group = mature.filter(pl.col("decision") == decision)
+            by_decision[decision] = dict(
+                matured=len(group), fraud=int(group["label_is_fraud"].sum()),
+                legitimate=int((~group["label_is_fraud"]).sum()),
+                unknown=group["label_is_fraud"].null_count(),
+            )
+        return result | {"scenario_count": clock.scored_count, "by_decision": by_decision}
+    shifts = distribution(session, frame)
+    signal = None
+    if shifts["evaluated"]:
+        signal = shifts["score"]["status"] == "drifted" or shifts["features_drifted"] > 0
+    return result | {"drift": shifts, "retraining": {"mode": "offline", "investigate_drift": signal}}

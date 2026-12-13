@@ -156,6 +156,22 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #clockHistory b{display:block}#clockStatus{color:#835217}
 #traceClock{width:100%;margin-top:10px}
 @media(max-width:560px){#clockMetrics{grid-template-columns:1fr}#clockDialog{padding:16px}}
+#performance{width:min(1020px,96vw);max-height:94vh;padding:0;overscroll-behavior:contain}
+#performance .perfHead{position:sticky;top:0;background:white;border-bottom:1px solid #dae5e2;z-index:2;padding:16px 22px}
+#performance h2{font-size:22px}#performance h3{margin:0 0 6px;font-size:16px}
+#perfContent{padding:16px 22px 24px;overflow-wrap:anywhere}
+#perfStatus{padding:10px 14px;background:#edf5f3;color:#24554f;border-radius:8px}
+#perfStatus:empty{display:none}#perfBody>*+*{margin-top:16px}
+#perfCards,#perfDetail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#perfCards article{padding:12px;border-top-color:#168776}#perfCards article:nth-child(n+3){border-top-color:#264d65}
+#perfCards strong{font-size:24px}#perfCards progress{margin:6px 0 0}
+#perfDetail{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+#performance section{padding:14px}#performance table,#performance dl{font-size:13px}
+#performance dd,#performance dt{padding:7px 0}#performance dd{padding-left:8px}
+#performance .scroll{margin:8px 0}#tracePerf{width:100%;margin-top:6px}
+#perfWeekly{margin-top:14px}#perfWeekly summary{cursor:pointer;font-weight:600}
+@media(max-width:820px){#perfCards{grid-template-columns:repeat(2,minmax(0,1fr))}#perfDetail{grid-template-columns:1fr}
+#perfContent,#performance .perfHead{padding:12px}#performance button,#performance select{padding:6px 8px;font-size:13px}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -220,7 +236,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 </div></section>
 <section id="clockBar" class="row" hidden>
 <div><small>SIMULATION CLOCK</small><div id="clockBrief"></div></div>
-<button id="openClock">Open clock</button></section>
+<div class="row"><button id="openClock">Open clock</button><button id="openPerf">Performance</button></div></section>
 <div id="stats"></div>
 <section id="cases" hidden>
 <div class="row"><div><small>MANUAL REVIEW</small><h2>Investigation queue</h2></div>
@@ -246,6 +262,27 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <ol id="feed" class="scroll"></ol><p id="empty">No checkpoints yet.</p></section>
 <section id="system"><h2>System health</h2><p id="checked">Checking services...</p><dl id="deps"></dl></section>
 </div></div></div>
+<dialog id="performance" aria-labelledby="perfTitle">
+<div class="row perfHead"><div><small>IEEE-CIS / OBSERVED RESULTS</small><h2 id="perfTitle">Performance monitoring</h2></div>
+<div class="row"><select id="perfRole" aria-label="Serving role"><option value="champion">Champion</option><option value="canary">Canary</option></select>
+<button id="perfRefresh">Refresh metrics</button><button class="primary" id="perfClock">Simulation clock</button>
+<button class="close" aria-label="Close performance">&times;</button></div></div>
+<div id="perfContent"><p id="perfStatus" role="status"></p>
+<div id="perfBody" hidden>
+<div><b id="perfScope"></b><p id="perfIdentity"></p></div>
+<div id="perfCards"></div>
+<p id="perfGuide"></p>
+<div id="perfDetail">
+<section><h3>Outcomes by decision</h3><p>Only mature payments appear in this table.</p>
+<div class="scroll"><table><thead><tr><th>Decision</th><th>Mature</th><th>Fraud</th><th>Legitimate</th><th>Unknown</th></tr></thead><tbody id="perfRows"></tbody></table></div>
+<p id="perfErrors"></p><dl id="perfLoad"></dl></section>
+<section><h3>Estimated cost</h3><p>Dataset units, based on mature payments and configured loss assumptions.</p>
+<dl id="perfCost"></dl><p>Declines have no observed outcome. Their false decline cost is excluded from the subtotal.</p></section>
+</div>
+<details id="perfWeekly"><summary>Weekly performance and calibration</summary><p id="perfGuard"></p>
+<div class="scroll"><table><thead><tr><th>Week starting</th><th>Mature / total</th><th>Precision</th><th>Recall</th><th>Cost units</th></tr></thead><tbody id="perfWeeks"></tbody></table></div>
+<p id="perfCal"></p></details>
+</div></div></dialog>
 <dialog id="clockDialog" aria-labelledby="clockTitle">
 <div class="row"><div><small>IEEE-CIS / HISTORICAL REPLAY</small><h2 id="clockTitle">Simulation clock</h2></div>
 <button class="close" aria-label="Close clock">&times;</button></div>
@@ -269,7 +306,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <div class="row"><button id="reloadTrace">Refresh trace</button><button class="close" aria-label="Close lifecycle">&times;</button></div></div>
 <p id="lifeNotice" role="status"></p>
 <div id="lifeBody" hidden>
-<aside><div id="verdict"></div><dl id="facts"></dl><button id="traceClock">Simulation clock</button>
+<aside><div id="verdict"></div><dl id="facts"></dl><button id="traceClock">Simulation clock</button><button id="tracePerf">Cohort performance</button>
 <details><summary>Identifiers and versions</summary><dl id="identity"></dl></details>
 <button id="retry" hidden>Retry at scoring API</button><p role="status" id="retryMessage"></p></aside>
 <div class="evidence">
@@ -384,6 +421,89 @@ const journey=[
 const friendly=id=>journey.find(row=>row[0]===id)?.[1]||id.replaceAll('_',' ');
 const stamp=at=>at?new Date(at).toISOString().replace('T',' ').replace('Z',' UTC'):'Not recorded';
 let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=0,stages=[];
+let perfVersion=0,perfPayment=null,perfTime=null;
+const perfRate=v=>v==null?'Unavailable':percent(v);
+const perfUnits=v=>v==null?'Unavailable':v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+function perfRow(cells){
+  const tr=node('tr','');
+  for(const value of cells)tr.append(node('td',value));
+  return tr;
+}
+function renderPerformance(r){
+  const o=r.overall,m=o.observed,counts=r.by_decision,review=counts.REVIEW,a=counts.APPROVE;
+  const total=o.payments,known=o.known_fraud;
+  $('perfScope').textContent=fmt(total)+' of '+fmt(r.scenario_count)+' payments / '+r.split+' / '+stamp(r.as_of);
+  $('perfIdentity').textContent=[perfPayment?.id,r.role,r.model_version,r.policy_version,r.feature_version,r.scenario_id].filter(Boolean).join(' / ');
+  const cards=$('perfCards');cards.replaceChildren();
+  function card(title,value,description,ratio){
+    const el=node('article','');el.append(node('b',title),node('strong',value),node('p',description));
+    if(ratio!=null){
+      const bar=node('progress','');bar.max=1;bar.value=ratio;bar.setAttribute('aria-label',title);el.append(bar);
+    }
+    cards.append(el);
+  }
+  card('Label coverage',perfRate(r.labels.coverage),fmt(r.labels.released)+' of '+fmt(total)+' released',r.labels.coverage);
+  card('Maturity',percent(o.matured/total),fmt(o.matured)+' of '+fmt(total)+' mature',o.matured/total);
+  card('Review precision',perfRate(m.precision),review.matured?fmt(review.fraud)+' fraud / '+fmt(review.matured)+' reviews':'No mature reviews',m.precision);
+  card('Observed recall',perfRate(m.recall),known?fmt(review.fraud)+' reviewed / '+fmt(known)+' known fraud':'No mature known fraud',m.recall);
+  $('perfGuide').textContent=fmt(r.labels.unobserved)+' payments have no released outcome. The '+fmt(r.maturity_hours)+
+    '-hour maturity window excludes '+fmt(o.unmatured_excluded)+' recent payments. '+(o.matured?
+    'Recall covers known fraud in approvals and reviews only.':'Advance the clock to 30 days to evaluate the full cohort.');
+  $('perfRows').replaceChildren(...['APPROVE','REVIEW','DECLINE'].map(d=>{
+    const c=counts[d];
+    return perfRow([d,fmt(c.matured),d==='DECLINE'?'Unknown':fmt(c.fraud),
+      d==='DECLINE'?'Unknown':fmt(c.legitimate),fmt(c.unknown)]);
+  }));
+  $('perfErrors').textContent=o.matured?'Review false positives: '+fmt(review.legitimate)+
+    ' confirmed legitimate reviews. Missed fraud: '+fmt(a.fraud)+' known fraudulent approvals.':'Awaiting mature payments.';
+  facts('perfLoad',{'Reviews across all payments':fmt(o.decisions.REVIEW)+' / '+fmt(total)+' ('+perfRate(o.review_share)+')',
+    'Review capacity':o.review_limit==null?'Unavailable':perfRate(o.review_limit)+(o.over_limit?' / Over limit':' / Within limit')});
+  const c=o.observed_payments?m.cost:null;
+  facts('perfCost',{'Approved fraud loss':perfUnits(c?.approved_fraud_loss),'Review handling':perfUnits(c?.review_cost),
+    'Expected missed review loss':perfUnits(c?.reviewed_fraud_leakage),'False decline cost':'Unknown',
+    'Observed subtotal':perfUnits(c?.total_cost),'Per mature payment':perfUnits(c?m.cost_per_payment:null)});
+  $('perfGuard').textContent='Each scoring week needs '+fmt(r.weekly_minimum)+' mature payments. Overall results use all mature payments.';
+  $('perfWeeks').replaceChildren(...r.weeks.map(w=>{
+    const v=w.observed;
+    return perfRow([w.week_start,fmt(w.matured)+' / '+fmt(w.payments),w.insufficient?'Insufficient sample':perfRate(v.precision),
+      perfRate(v.recall),perfUnits(w.observed_payments?v.cost?.total_cost:null)]);
+  }));
+  const cal=o.calibration;
+  $('perfCal').textContent='Mature approvals and reviews ('+fmt(o.observed_payments)+') / Mean predicted risk '+
+    perfRate(cal.mean_predicted)+' / Known fraud rate '+perfRate(cal.observed_rate)+
+    '. Unlabelled approvals count as having no known fraud. Their legitimacy remains unconfirmed.';
+}
+async function loadPerformance(){
+  if(!job||!$('performance').open)return;
+  const version=++perfVersion,role=$('perfRole').value;
+  $('perfBody').hidden=true;$('perfStatus').textContent='Checking the saved clock and released outcomes...';
+  const params=new URLSearchParams({role});
+  if(perfPayment)params.set('transaction_id',perfPayment.id);
+  try{
+    const r=await api('/scenarios/'+job.scenario_id+'/performance?'+params);
+    if(version!==perfVersion)return;
+    if(r.scenario_id!==job.scenario_id||r.role!==role||(perfPayment&&
+        (r.model_version!==perfPayment.model||r.policy_version!==perfPayment.policy||r.feature_version!==perfPayment.feature)))
+      throw Error('Cohort mismatch. Refresh the transaction.');
+    renderPerformance(r);perfTime=r.as_of;
+    $('perfStatus').textContent='';$('perfBody').hidden=false;
+  }catch(err){
+    if(version===perfVersion)$('perfStatus').textContent=err.message+(err.message.includes('filter by model')?
+      ' Open a transaction and choose Cohort performance.':'');
+  }
+}
+function openPerformance(payment){
+  stopWalk();perfTime=null;perfPayment=payment;
+  $('perfRole').value=payment?.role||'champion';$('perfRole').disabled=!!payment;
+  $('perfWeekly').open=false;$('performance').showModal();$('performance').scrollTop=0;loadPerformance();
+}
+$('openPerf').onclick=()=>openPerformance(null);
+$('tracePerf').onclick=()=>{
+  const p=activePrediction;
+  if(p)openPerformance({id:selectedTrace.transaction_id,role:p.role,model:p.model_version,policy:p.policy_version,feature:p.feature_version});
+};
+$('performance').onclose=()=>{if(!$('performance').open){perfVersion++;perfPayment=perfTime=null;$('perfBody').hidden=true}};
+$('perfRole').onchange=$('perfRefresh').onclick=loadPerformance;
 const milestones=[[0,'Batch end'],[3600,'1 hour'],[7200,'2 hours'],[86400,'1 day'],[2592000,'30 days']];
 let clockPending=false,clockState=null,clockTarget=null,clockVersion=0,clockBusy=false,clockStale=false,watchOutcome=null;
 function clockButtons(){
@@ -428,6 +548,7 @@ function renderWatch(){
 }
 function renderClock(c){
   clockState=c;
+  if(c&&$('performance').open&&c.as_of!==perfTime)loadPerformance();
   clockTarget=c?.base?milestones.find(([s])=>s>(c.elapsed_s??-1))?.[0]??null:null;
   const time=c?.as_of?stamp(c.as_of):c?'Not advanced':'Checking...';
   const coverage=c?fmt(c.observed)+' of '+fmt(c.count):'Unavailable';
@@ -477,7 +598,7 @@ async function syncClock(move=false){
     }
   }
 }
-$('openClock').onclick=$('traceClock').onclick=()=>{
+$('perfClock').onclick=$('openClock').onclick=$('traceClock').onclick=()=>{
   stopWalk();renderWatch();$('clockDialog').showModal();$('clockDialog').scrollTop=0;syncClock();
 };
 $('clockReason').oninput=clockButtons;
@@ -967,7 +1088,7 @@ function renderTrace(info){
   const t=info.trace,p=t?.prediction;
   selectedTrace.trace_id=info.trace_id;
   activePrediction=p;
-  $('viewMode').hidden=!p;
+  $('tracePerf').hidden=$('viewMode').hidden=!p;
   $('caseMode').hidden=p?.decision!=='REVIEW';
   if(selectedTrace.openCase&&!$('caseMode').hidden){selectedTrace.openCase=false;$('caseMode').click()}
   const focus=$('steps').contains(document.activeElement);
@@ -1082,6 +1203,7 @@ $('filter').onchange=activity;
 $('create').onclick=()=>$('setup').showModal();
 for(const b of document.querySelectorAll('.close'))b.onclick=()=>b.closest('dialog').close();
 function resetView(){
+  perfVersion++;$('performance').close();
   clockVersion++;clockPending=clockBusy=clockStale=false;$('clockDialog').close();$('clockBar').hidden=true;
   $('clockReason').value='Demonstrate delayed outcomes';renderClock(null);
   queueVersion++;$('cases').hidden=$('queueBody').hidden=true;$('caseRows').replaceChildren();

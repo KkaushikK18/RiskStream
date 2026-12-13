@@ -1069,8 +1069,8 @@ You can perform this entire demonstration through the frontend without modifying
 |8.5.7|Interactive Policy Simulation|✅ Complete|
 |8.5.8|Investigation and Case Management|Complete|
 |8.5.9|Interactive Simulation Clock|Complete|
-|8.5.10|Performance Monitoring|Next|
-|8.5.11|Drift Monitoring|Pending|
+|8.5.10|Performance Monitoring|Complete|
+|8.5.11|Drift Monitoring|Next|
 |8.5.12|Model Release and Governance|Pending|
 |8.5.13|Guided Demonstration Mode|Pending|
 |8.5.14|Complete Console Integration Testing|Pending|
@@ -1115,3 +1115,13 @@ At 30 days, 32 outcomes are available. Unobserved payments remain unknown.
 
 Time is absolute, saved per scenario and forward-only. Start a fresh replay
 to repeat the demo. See the [presentation guide](docs/phase_8_5_9.md).
+
+# Phase 8.5.10 Performance Monitoring (complete)
+
+Open **Performance** beside **Open clock**, or **Cohort performance** from
+a scored payment. After two hours the validation replay has nine observations
+and no mature payments. At day 30 all 1,024 payments are mature, but only 32
+outcomes have been released. Four of 24 reviews are fraud (16.67% precision).
+Eight approvals are known fraud, so observed recall is 4/12 (33.33%).
+The estimated subtotal of 1,212.82 units excludes unknown false decline costs.
+See the [performance walkthrough](docs/phase_8_5_10.md).

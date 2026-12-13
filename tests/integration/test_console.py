@@ -241,6 +241,9 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
         result = client.post(clock, headers=headers, json=move).raise_for_status().json()
         assert result["observed"] == expected_count
         state = client.get(clock).raise_for_status().json()
+        early = client.get(path + "/performance").raise_for_status().json()
+        assert early["overall"]["matured"] == 0 and early["overall"]["observed"]["cost"] is None
+        assert early["labels"]["released"] == expected_count
         assert state["observed"] == expected_count and state["elapsed_s"] == seconds
         stages = client.get(target + "/lifecycle").raise_for_status().json()["trace"]["stages"]
         outcomes = [e for e in stages if e["stage_id"] == "outcome_received"]
@@ -257,7 +260,7 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
     # A fresh app and session must recover the clock from PostgreSQL alone.
     from tests.integration.test_ieee_pipeline import serve
 
-    with serve(settings, postgres_engine, key) as (fresh, _, _):
+    with serve(settings, postgres_engine, key) as (fresh, _, model):
         with sessions.begin() as s:
             code = issue(s, "policy-lab", False)
         origin = {"Origin": str(fresh.base_url).rstrip("/")}
@@ -270,3 +273,47 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
             assert later.json()["observed"] >= state["observed"]
         assert later.json()["observed"] == 32
         assert len(fresh.get(clock).json()["history"]) == 5
+        performance = fresh.get(path + "/performance").raise_for_status().json()
+        assert fresh.get(path + "/performance?transaction_id=ieee_3405305&role=champion").json() == performance
+        reconcile_performance(performance, sessions, model)
+
+
+def reconcile_performance(data, sessions, model):
+    from datetime import datetime, timedelta
+
+    import numpy as np
+    import polars as pl
+    from sqlalchemy import text
+
+    from riskstream.config import AppConfig
+    from riskstream.features.ieee_cis import features_dir
+    from riskstream.labels.process import LabelConfig, plan_labels
+    from riskstream.models.evaluation import CostMatrix
+    from riskstream.monitoring.performance import weekly_report
+    from riskstream.monitoring.performance_sources import ieee_event_time
+
+    now = datetime.fromisoformat(data["as_of"])
+    with sessions() as s:
+        rows = s.execute(text("""
+            SELECT r.result->>'decision', count(*), count(*) FILTER (WHERE o.is_fraud),
+                   count(*) FILTER (WHERE NOT o.is_fraud), count(*) FILTER (WHERE o.score_id IS NULL)
+            FROM ieee_replay_scores r LEFT JOIN ieee_outcomes o ON o.score_id=r.id AND o.label_time<=:at
+            WHERE r.scenario_id=:sid GROUP BY 1
+        """), {"at": now, "sid": data["scenario_id"]}).all()
+    assert data["by_decision"] == {d: dict(matured=n, fraud=f, legitimate=legit, unknown=u)
+                                    for d, n, f, legit, u in rows}
+    assert data["overall"]["matured"] == 1024 and data["labels"]["released"] == 32
+    assert data["by_decision"]["DECLINE"]["unknown"] == 33
+    epoch = AppConfig.load().simulation_epoch
+    ref = pl.read_parquet(features_dir() / "val.parquet", n_rows=1024)
+    prob = model.bundle.predict_proba(ref.select(model.feature_names).to_numpy().astype(np.float32))
+    offline = ref.select("transaction_id", "amount", "is_fraud",
+                         ieee_event_time(pl.col("event_time_s"), epoch)).with_columns(
+        pl.Series("probability", prob), pl.Series("decision", [model.policy.decide(p).decision for p in prob]))
+    labels = plan_labels(offline, LabelConfig.load("ieee_cis"))
+    offline = offline.with_columns(labels["label_time"], labels["label_is_fraud"])
+    expected = weekly_report(offline, epoch=epoch, as_of=now, maturity=timedelta(hours=720),
+                             cost_matrix=CostMatrix.from_config(dataset="ieee_cis"),
+                             review_limit=model.policy.review_queue_limit)
+    assert data["overall"]["observed"] == expected["overall"]["observed"]
+    assert [w["observed"] for w in data["weeks"]] == [w["observed"] for w in expected["weeks"]]
