@@ -1073,7 +1073,7 @@ You can perform this entire demonstration through the frontend without modifying
 |8.5.11|Drift Monitoring|Complete|
 |8.5.12|Model Release and Governance|Complete|
 |8.5.13|Guided Demonstration Mode|Complete|
-|8.5.14|Complete Console Integration Testing|Next|
+|8.5.14|Complete Console Integration Testing|Complete|
 
 # Phase 8.5.8 Investigation and Case Management (complete)
 
@@ -1148,3 +1148,10 @@ Use Guided demo for a fresh or prepared validation batch. Leave the clock
 unset when preparing a blind run. The [presentation script](docs/phase_8_5_13.md)
 covers the pinned trace, policy changes, delayed evidence and rollout review.
 Open the [recorded fallback](docs/console/prototype.html) from disk for outages.
+
+# Phase 8.5.14 Complete Console Integration Testing (complete)
+
+The [validation guide](docs/phase_8_5_14.md) includes browser setup and
+measurement scope. The event feed resumes from the last applied cursor.
+Reduced motion also covers pipeline connectors. Phase 9 will need repeated
+memory samples, concurrent viewers, reconnect bursts and scoring baselines.

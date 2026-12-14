@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.13 guided demonstration](docs/phase_8_5_13.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | complete | [8.5.14 integration evidence](docs/phase_8_5_14.md) |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1358,7 +1358,10 @@ an isolated recording of shadow testing, a canary and rollback.
 links the original payment, cohort metrics and model governance in twelve
 presenter-controlled steps. A recorded walkthrough runs offline.
 
-**Next, 8.5.14** covers complete console integration testing before Phase 9.
+**8.5.14 complete.** [Console integration validation](docs/phase_8_5_14.md)
+checks browser navigation, permissions, motion preferences, reconnect,
+workspace isolation and offline recovery. Phase 9 will measure sustained load,
+failure recovery and capacity across concurrent sessions.
 
 ---
 

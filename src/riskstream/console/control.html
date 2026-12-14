@@ -26,7 +26,7 @@ article span{float:right;font-size:13px}article b{color:#465f6c}.APPROVE,#status
 #pipeline .done:before{background:#099276}
 #pipeline div:not(:last-child):after{content:"";position:absolute;left:104px;right:0;top:10px;height:2px;background:#d9e5e3}
 #pipeline .moving:after{background:linear-gradient(90deg,#d9e5e3,#099276,#d9e5e3) 0/200%!important;animation:flow 1.5s linear infinite}
-@keyframes flow{to{background-position:-200%}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@keyframes flow{to{background-position:-200%}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 progress{width:100%;accent-color:#088971;height:10px}details,#welcome{margin-top:8px}code,dd{overflow-wrap:anywhere}
 .grid{grid-template-columns:1.55fr 1fr}.scroll{max-height:296px;overflow:auto;margin-top:12px}
 table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th,li,dt,dd{padding:10px 6px;border-bottom:1px solid #e7edeb}
@@ -1497,7 +1497,8 @@ function resetView(){
   $('pin').onclick=null;$('pin').textContent='';$('lookupId').value='';
   data={totals:{APPROVE:0,REVIEW:0,DECLINE:0},bins:Array(10).fill(0),recent:[]};draw();
 }
-function closeFeed(){source?.close();source=null}
+let reconnectTimer;
+function closeFeed(){clearTimeout(reconnectTimer);source?.close();source=null}
 function lock(){
   endGuide();$('guideStart').close();
   $('releases').close();
@@ -1575,13 +1576,26 @@ async function openJob(id,follow=false){
   $('cases').hidden=$('lookup').hidden=false;data=snap;job=snap.job;draw();cursor=Math.max(0,job.cursor-100);$('feed').replaceChildren();$('empty').hidden=false;
   paint();$('clockBar').hidden=false;syncClock();
   if(follow&&data.recent.length)followPayment(data.recent[0]);
+  connectFeed(id,n);
+}
+function connectFeed(id,n){
+  if(n!==token||job?.scenario_id!==id)return;
   const stream=new EventSource(root+'/scenarios/'+id+'/events?after='+cursor);source=stream;
   stream.onopen=()=>{if(n===token){$('status').textContent='Live feed connected';controls()}};
-  stream.onerror=()=>{if(n!==token)return;$('status').textContent='Disconnected · retrying';controls();
-    if(stream.readyState===2)api('/session').then(()=>{$('status').textContent='Disconnected · refresh'}).catch(problem)};
+  stream.onerror=()=>{
+    if(n!==token||source!==stream)return;
+    const closed=stream.readyState===2;
+    stream.close();source=null;controls();
+    $('status').textContent='Disconnected · retrying';
+    // Resume from the last applied checkpoint even when the transport loses Last-Event-ID.
+    if(closed)api('/session').then(()=>{
+      if(n===token)$('status').textContent='Disconnected · refresh';
+    }).catch(e=>{if(n===token)problem(e)});
+    else reconnectTimer=setTimeout(()=>connectFeed(id,n),1500);
+  };
   stream.addEventListener('reset',()=>{if(n===token)openJob(id).catch(problem)});
   stream.addEventListener('checkpoint',event=>{
-    if(n!==token)return;
+    if(n!==token||source!==stream)return;
     const e=JSON.parse(event.data);
     if(e.scenario_id!==id||e.cursor<=cursor)return;
     if(e.cursor!==cursor+1){openJob(id).catch(problem);return}
@@ -1775,7 +1789,7 @@ function guideTick(){
     true,elapsed>=2592000&&!clockStale&&!clockBusy,!$('perfBody').hidden,!$('driftBody').hidden,
     !!releaseData,!!releaseData,!!releaseData,true
   ][i];
-  const label=i>=8&&releaseTab==='demo'?'RECORDED REHEARSAL':i>=8&&releaseTab==='eval'?'HISTORICAL EVALUATION':
+  const label=!online&&i<8?'DISCONNECTED':i>=8&&releaseTab==='demo'?'RECORDED REHEARSAL':i>=8&&releaseTab==='eval'?'HISTORICAL EVALUATION':
     i>=8?'RELEASE SNAPSHOT':tour.saved?'SAVED REPLAY':job.state==='completed'?'COMPLETED REPLAY':'LIVE REPLAY';
   const write=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value};
   write('guideSource',label+' · IEEE-CIS · '+targetPayment+' · '+(i+1)+' / '+scriptSteps.length);

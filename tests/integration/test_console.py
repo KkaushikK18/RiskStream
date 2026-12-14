@@ -288,6 +288,10 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
         assert fresh.get(path + "/performance?transaction_id=ieee_3405305&role=champion").json() == performance
         assert fresh.get(drift_path, timeout=30).json()["drift"] == drift["drift"]
         reconcile_performance(performance, sessions, model, drift["drift"])
+        if os.getenv("RISKSTREAM_BROWSER_TEST") == "1":
+            from tests.integration.console_browser import exercise_console
+
+            exercise_console(str(fresh.base_url).rstrip("/"), sessions, job["scenario_id"])
 
 
 def reconcile_performance(data, sessions, model, shifts):
