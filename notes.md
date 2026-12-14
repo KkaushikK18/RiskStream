@@ -1072,8 +1072,8 @@ You can perform this entire demonstration through the frontend without modifying
 |8.5.10|Performance Monitoring|Complete|
 |8.5.11|Drift Monitoring|Complete|
 |8.5.12|Model Release and Governance|Complete|
-|8.5.13|Guided Demonstration Mode|Next|
-|8.5.14|Complete Console Integration Testing|Pending|
+|8.5.13|Guided Demonstration Mode|Complete|
+|8.5.14|Complete Console Integration Testing|Next|
 
 # Phase 8.5.8 Investigation and Case Management (complete)
 
@@ -1141,3 +1141,10 @@ Open Releases from the console to inspect dataset-wide deployment history.
 Use Model evaluation for the rejected IEEE-CIS challenger and Isolated rehearsal
 for the two test policies. Only the operator CLI can change rollout stages
 in this workflow. See the [presentation guide](docs/phase_8_5_12.md).
+
+# Phase 8.5.13 Guided Demonstration Mode (complete)
+
+Use Guided demo for a fresh or prepared validation batch. Leave the clock
+unset when preparing a blind run. The [presentation script](docs/phase_8_5_13.md)
+covers the pinned trace, policy changes, delayed evidence and rollout review.
+Open the [recorded fallback](docs/console/prototype.html) from disk for outages.

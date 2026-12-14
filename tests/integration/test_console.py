@@ -204,6 +204,8 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
         pass
     before = client.get(path + "/overview").raise_for_status().json()
     assert before["job"]["state"] == "completed"
+    assert (before["job"]["split"], before["job"]["offset"], before["job"]["count"]) == ("val", 0, 1024)
+    assert before["job"]["counters"]["relayed"] == 1024
     target = path + "/transactions/ieee_3405305"
     trace = client.get(target + "/lifecycle").raise_for_status().json()
     expected = {0.05: 100, 0.10: 52, None: 24, 0.20: 11, 0.25: 5, 0.30: 4, 0.35: 2, 0.40: 0, 0.43: 0}

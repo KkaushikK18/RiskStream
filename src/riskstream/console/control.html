@@ -206,6 +206,20 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #releasePanel .good{padding:12px;background:#e8f6f0;color:#086958;border-radius:8px}
 #releasePanel select{max-width:100%}
 @media(max-width:620px){#releaseHead,#releaseMain{padding:12px}#releases button,#releases select{font-size:13px;padding:6px}}
+#guideNav{background:#a4f2dc;color:#102e39;border:0}
+#guideStart{width:min(94%,560px);line-height:1.5}
+#guideStart button:not(.close){display:block;width:100%;margin-top:12px}
+#guideStart p{margin:12px 0}
+#guideBar{border-radius:10px;background:#112e39;color:white;padding:13px 16px;margin:0 auto 16px;max-width:1400px;overflow-wrap:anywhere}
+#guideBar small{color:#9fedd9;letter-spacing:.05em}
+#guideBar strong{display:block;color:white;font-size:17px;margin:6px 0}
+#guideBar p{color:#e2eeee;margin:4px 0 10px;font-size:14px}
+#guideBar button{color:#102e39;padding:6px 10px;font-size:13px}
+#guideBar .primary{background:#a4f2dc;color:#102e39;border-color:transparent}
+#guideBar progress{width:100%;height:5px;accent-color:#65e2bd}
+#guideBar .row{justify-content:flex-start;gap:7px}
+#guideBar #guideExit{margin-left:auto}
+#guideBar #guideInfo{font-size:12px;color:#bcd5dc}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -223,11 +237,26 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <details><summary>Need a fresh code?</summary><code>python -m riskstream.cli console-pair --owner demo --analyst demo-analyst</code></details></form>
 </section>
 <div id="desk" hidden>
-<nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><button id="releaseNav">Releases</button><span id="account"></span><button id="logout">Sign out</button></nav>
+<nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><button id="guideNav">Guided demo</button><button id="releaseNav">Releases</button><span id="account"></span><button id="logout">Sign out</button></nav>
 <div id="overview">
 <header class="row"><div><small>IEEE-CIS &nbsp; / &nbsp; HISTORICAL REPLAY</small><h1>Operations overview</h1></div>
 <div class="row"><span id="status" role="status">No stream</span><button class="primary" id="create">Transaction simulator</button></div></header>
-<dialog id="setup" aria-labelledby="newTitle"><button class="close" aria-label="Close">&times;</button>
+<dialog id="guideStart" aria-labelledby="guideTitle">
+<button class="close" aria-label="Close guide setup">×</button>
+<small>IEEE-CIS / FIVE-MINUTE WALKTHROUGH</small><h2 id="guideTitle">Follow one payment</h2>
+<p>Trace ieee_3405305 from scoring to investigation. Change the review threshold, release delayed outcomes and decide whether to replace the model.</p>
+<p>Validation rows 0–1,023 · 50 payments/s target. Allow extra time for processing. The guide waits for evidence. You control every clock advance.</p>
+<button class="primary" id="guideNew">Start fresh replay</button>
+<button id="guideReuse">Use selected replay</button><p id="guideReason" role="status"></p>
+<details><summary>Recorded fallback for outages</summary><p>Open docs/console/prototype.html locally. It works offline with precomputed examples and never changes this replay.</p></details></dialog>
+<div id="guideHome"></div>
+<div id="guideBar" hidden role="region" aria-label="Guided demonstration">
+<small id="guideSource"></small><progress id="guideProgress" aria-label="Walkthrough progress"></progress>
+<strong id="guideHeading" tabindex="-1"></strong><div id="guideInfo"></div>
+<p id="guidePrompt" role="status"></p>
+<div class="row"><button id="guidePrev">Back</button><button id="guideNext" class="primary">Next</button>
+<button id="guidePause">Pause guide</button><button id="guideExit">End guide</button></div></div>
+<dialog id="setup"  aria-labelledby="newTitle"><button class="close" aria-label="Close">&times;</button>
 <small>PAYMENT LAB</small><h2 id="newTitle">Transaction simulator</h2>
 <div class="modes" aria-label="Simulation mode" role="group">
 <button id="single" aria-pressed="true">Single row</button>
@@ -1239,6 +1268,7 @@ $('lookup').onsubmit=e=>{
   if(job)inspect({scenario_id:job.scenario_id,transaction_id:$('lookupId').value.trim()});
 };
 function inspect(e){
+  if(tour&&(tour.host!=='inspect'||e.transaction_id!==targetPayment))endGuide();
   if(!job||e.scenario_id!==job.scenario_id)return;
   followScenario=null;clearTrace();stageIndex=0;selectedTrace=e;
   $('selected').textContent=e.transaction_id;
@@ -1469,6 +1499,7 @@ function resetView(){
 }
 function closeFeed(){source?.close();source=null}
 function lock(){
+  endGuide();$('guideStart').close();
   $('releases').close();
   clearPayment();$('payment').reset();invalidatePreview();retryAttempt=null;
   clearTimeout(healthTimer);resetView();$("recent").replaceChildren();$("setup").close();closeFeed();token++;user=job=null;retryKey=null;
@@ -1522,6 +1553,7 @@ function followPayment(e){
   if(!$('setup').open&&!$('inspect').open)inspect(e);
 }
 function add(e){
+  if(tour&&e.scenario_id===tour.id&&e.transaction_id===targetPayment&&e.kind==='decision_committed')tour.found=true;
   followPayment(e);
   const li=document.createElement('li'),num=document.createElement('code'),title=document.createElement('strong'),note=document.createElement('small');
   num.textContent='#'+e.cursor;title.textContent=e.kind.replaceAll('_',' ');
@@ -1535,6 +1567,7 @@ function add(e){
   if($('feed').children.length>100)$('feed').lastChild.remove();
 }
 async function openJob(id,follow=false){
+  if(tour)endGuide();
   $('error').textContent='';const n=++token;closeFeed();resetView();controls();$('status').textContent='Connecting';
   const snap=await api('/scenarios/'+id+'/overview');
   if(n!==token)return;
@@ -1562,6 +1595,7 @@ async function openJob(id,follow=false){
   });
 }
 async function recent(id,follow=false){
+  if(tour)endGuide();
   $('error').textContent='';const version=++token;closeFeed();resetView();controls();
   const list=await api('/scenarios?limit=100');if(version!==token)return;
   $('welcome').hidden=!!list.length;$('recent').replaceChildren();
@@ -1575,10 +1609,10 @@ async function command(path,body){
   if(busy||!user)return;
   const session=user;
   busy=true;controls();$('error').textContent='';
-  const follow=!path&&mode==='single'&&$('follow').checked;
+  const follow=!path&&$('setup').open&&mode==='single'&&$('follow').checked;
   const signature=JSON.stringify([path,body]);
   if(!retryKey||requestSignature!==signature){requestSignature=signature;retryKey=crypto.randomUUID()}
-  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;if(!path)$('setup').close();await recent(result.scenario_id,follow)}
+  try{const result=await api('/scenarios'+path,'POST',body,retryKey);if(session!==user)return;retryKey=null;if(!path)$('setup').close();await recent(result.scenario_id,follow);return result.scenario_id}
   catch(e){if($('setup').open)message(e.message);else problem(e)}finally{busy=false;controls()}
 }
 async function ready(info){
@@ -1679,6 +1713,130 @@ function enableRetry(e){
     finally{$('retry').disabled=false}
   };
 }
+const targetPayment='ieee_3405305';
+const scriptSteps=[
+  ['Replay','Follow the validation batch','Watch the commit and relay counts. Open the pinned payment once its decision is available.'],
+  ['Trace','From payment to decision','Walk through the transaction stages. Compare the stored probability with the two policy cutoffs.'],
+  ['Explain','Why did the model score it this way?','Inspect the strongest drivers and calibration. Contributions explain this score, without proving causation.'],
+  ['Policy','Ask the audience to change the rule','Try 40% and then 10% review. Compare the proposed decision and queue against capacity. The guide restores the original rule when leaving.'],
+  ['Case','Investigate the original decision','Inspect the case evidence before seeing the outcome. Saving a finding is optional and writes to this scenario.'],
+  ['Clock','When does feedback arrive?','Use Advance at batch end, +1 hour, +2 hours, then select 30 days and advance. Watch the pinned outcome and coverage. Time only moves forward.'],
+  ['Performance','How reliable are the metrics?','Compare mature payments with released outcomes. Explain how missing decline labels limit precision and recall.'],
+  ['Drift','Has the population changed?','Compare the two windows. Look for feature shifts even when the score distribution is stable.'],
+  ['Evaluation','Should the challenger replace the champion?','Read the historical cost and promotion gates. This comparison uses a separate evaluation window.'],
+  ['Capacity','Can analysts handle the queue?','Compare review share with capacity in test A. Test B uses a separate approved routing policy.'],
+  ['Rollback','How do we reverse a rollout?','Explore B1 shadow, B2 canary and B3 rollback. Explain why the retry retained its decision.'],
+  ['Summary','Which model serves new payments?','Check the current configuration. Recap the payment, the limits of observed feedback and the release decision. Ending leaves the scenario saved.']
+];
+let tour=null,guideTimer;
+const compatible=j=>j?.split==='val'&&j.offset===0&&j.count===1024;
+const guidedDialogs=['inspect','clockDialog','performance','releases'];
+function endGuide(){
+  if(!tour)return;
+  $('releaseDataset').disabled=false;tour=null;clearInterval(guideTimer);stopWalk();
+  $('guideBar').hidden=true;$('guideHome').append($('guideBar'));
+  for(const id of guidedDialogs)$(id).close();
+  $('guideNav').focus();
+}
+function guideSetup(){
+  if(tour)return;
+  $('guideNew').hidden=user.role!=='presenter';
+  $('guideNew').disabled=busy;
+  $('guideReuse').disabled=busy||!compatible(job);
+  $('guideReason').textContent=compatible(job)?
+    'Selected '+job.scenario_id+' / '+job.state+'. Saved decisions and any advanced clock will be retained.':
+    'To reuse a run, select a validation replay with offset 0 and 1,024 payments.';
+  $('guideStart').showModal();
+}
+$('guideNav').onclick=guideSetup;
+$('guideNew').onclick=async()=>{
+  if(busy||user?.role!=='presenter')return;
+  $('guideNew').disabled=$('guideReuse').disabled=true;
+  const id=await command('',{split:'val',offset:0,count:1024,rate:50});
+  if(!$('guideStart').open)return;
+  if(id&&job?.scenario_id===id)beginGuide(false);
+  else{$('guideReason').textContent=$('error').textContent||'Check the selected scenario before retrying.';$('guideNew').disabled=false;$('guideReuse').disabled=!compatible(job)}
+};
+$('guideReuse').onclick=()=>beginGuide(true);
+function beginGuide(saved){
+  if(!compatible(job)||busy||tour)return;
+  $('guideStart').close();
+  tour={id:job.scenario_id,saved,index:0,paused:false};
+  guideTimer=setInterval(guideTick,400);
+  visit(0);
+}
+function guideTick(){
+  if(!tour)return;
+  if(!user||job?.scenario_id!==tour.id){endGuide();return}
+  const i=tour.index,online=source?.readyState===1;
+  const elapsed=clockState?.elapsed_s;
+  const ready=[
+    job.counters.committed===job.count||tour.found,!!activePrediction,!!report,labBase&&!labBase.partial&&!$('labResult').hidden,
+    true,elapsed>=2592000&&!clockStale&&!clockBusy,!$('perfBody').hidden,!$('driftBody').hidden,
+    !!releaseData,!!releaseData,!!releaseData,true
+  ][i];
+  const label=i>=8&&releaseTab==='demo'?'RECORDED REHEARSAL':i>=8&&releaseTab==='eval'?'HISTORICAL EVALUATION':
+    i>=8?'RELEASE SNAPSHOT':tour.saved?'SAVED REPLAY':job.state==='completed'?'COMPLETED REPLAY':'LIVE REPLAY';
+  const write=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value};
+  write('guideSource',label+' · IEEE-CIS · '+targetPayment+' · '+(i+1)+' / '+scriptSteps.length);
+  write('guideInfo',tour.id.slice(0,12)+'… / '+(online?'Feed connected':'Feed disconnected')+' / '+fmt(job.counters.committed)+' scored / '+fmt(job.counters.relayed)+' relayed / '+(elapsed==null?'Clock unset':'+'+fmt(elapsed/3600)+' h')+(activePrediction?' / '+activePrediction.decision+' '+percent(activePrediction.fraud_probability):''));
+  let message=scriptSteps[i][2];
+  if(i===0&&['paused','failed'].includes(job.state))message='Resume the replay in the overview below.';
+  if(i===3&&labBase?.partial)message='Wait for all 1,024 commits, then refresh the policy snapshot.';
+  if(i===4&&$('caseMode').hidden)message='This payment did not enter review. Inspect its recorded decision instead.';
+  if(i===5&&user.role==='viewer'&&!ready)message='Read only. Ask the presenter to advance the clock, then refresh the clock.';
+  if(i===4&&elapsed!=null)message='This replay already has a saved clock. Previously released outcomes remain visible.';
+  if(i===5&&ready)message='The maturity window has elapsed. Compare the released outcomes with the full batch.';
+  if((i===9||i===10)&&releaseData&&!releaseData.rehearsal)message='Rehearsal unavailable. Use the offline recording or continue to the release summary.';
+  if(!online)message='Feed disconnected. For recorded evidence open docs/console/prototype.html locally.';
+  write('guidePrompt',tour.paused?'Guide paused. Replay processing continues.':message);
+  $('guidePrev').disabled=tour.paused||!i||clockBusy;
+  $('guideNext').disabled=tour.paused||!ready||(i===0&&!online);
+  write('guideNext',i===scriptSteps.length-1?'Finish':scriptSteps[i+1][0]+' →');
+  write('guidePause',tour.paused?'Resume guide':'Pause guide');
+}
+function visit(i){
+  if(!tour)return;
+  if(tour.index===3&&labBase)restoreLab();
+  if(i===scriptSteps.length){endGuide();return}
+  const host=i===0?'guideHome':i<5?'inspect':i===5?'clockDialog':i<=7?'performance':'releases';
+  tour.host=host;tour.index=i;stopWalk();
+  for(const id of guidedDialogs)if(id!==host&&(id!=='inspect'||!i))$(id).close();
+  if(host==='inspect'){
+    if(!$('inspect').open)inspect({scenario_id:tour.id,transaction_id:targetPayment});
+    const tab=['','journeyMode','explainMode','labMode',$('caseMode').hidden?'journeyMode':'caseMode'][i];
+    $(tab).click();
+  }
+  if(host==='clockDialog')$('traceClock').click();
+  if(host==='performance'){
+    const view=i===6?'performance':'drift';
+    if($('performance').open)setMonitoringView(view);
+    else{
+      const p=activePrediction;
+      openPerformance({id:targetPayment,role:p.role,model:p.model_version,policy:p.policy_version,feature:p.feature_version},view);
+    }
+  }
+  if(host==='releases'){
+    if(!$('releases').open)$('releaseNav').click();
+    $('releaseDataset').disabled=true;
+    releaseTab=i===8?'eval':i===11?'live':'demo';
+    demoStep=i===10?'shadow':'amount';renderReleaseTab();
+  }
+  $(host).prepend($('guideBar'));$('guideBar').hidden=false;
+  $('guideHeading').textContent=scriptSteps[i][1];
+  $('guideProgress').max=scriptSteps.length;$('guideProgress').value=i+1;
+  guideTick();$(host).scrollTop=0;
+  if(!i)window.scrollTo(0,0);
+  $('guideHeading').focus({preventScroll:true});
+}
+$('guidePrev').onclick=()=>visit(tour.index-1);
+$('guideNext').onclick=()=>visit(tour.index+1);
+$('guidePause').onclick=()=>{tour.paused=!tour.paused;stopWalk();guideTick()};
+$('guideExit').onclick=endGuide;
+for(const id of guidedDialogs)$(id).addEventListener('close',()=>{
+  if(tour?.host===id&&!$(id).open)endGuide();
+});
+
 switchMode('single');
 
 $('change').onclick=()=>command('/'+job.scenario_id+'/'+$('change').textContent.toLowerCase(),{revision:job.revision});

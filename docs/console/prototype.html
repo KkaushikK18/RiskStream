@@ -45,10 +45,10 @@ meter{width:100%;height:20px}
 [hidden]{display:none!important}
 @media(max-width:800px){.grid{grid-template-columns:1fr}nav{display:grid;grid-template-columns:1fr 1fr}aside .num{font-size:34px}aside dl{display:grid;grid-template-columns:1fr 1fr;gap:10px}aside dl>div{display:block}aside dd{text-align:left}main{margin-top:16px}}
 </style>
-<header><strong><span>≋</span> RiskStream</strong><small>Operations console &nbsp; / &nbsp; Offline prototype</small></header>
+<header><strong><span>≋</span> RiskStream</strong><small>Operations console &nbsp; / &nbsp; RECORDED DEMO · OFFLINE</small></header>
 <main>
 <div class="row"><div><small>IEEE-CIS &nbsp; / &nbsp; VALIDATION WINDOW &nbsp; / &nbsp; 1,024 PAYMENTS</small>
-<h1>Payment investigation</h1></div><button id="reset">Restart walkthrough</button></div>
+<h1>Payment investigation</h1><p>Recorded IEEE-CIS examples · Local controls only · No connection to the scoring service</p></div><button id="reset">Restart walkthrough</button></div>
 <nav aria-label="Walkthrough steps">
 <button>01 &nbsp; Trace</button><button>02 &nbsp; Policy lab</button><button>03 &nbsp; Outcomes</button><button>04 &nbsp; Release</button>
 </nav>
@@ -73,7 +73,7 @@ meter{width:100%;height:20px}
 <li><div><strong>Streaming route</strong><small>Replay producer → Redpanda → scoring worker</small></div></li>
 <li><div><strong>407 features prepared</strong><small>The model receives the payment fields without the fraud label.</small></div></li>
 <li><div><strong>37.86% falls inside the review range</strong><small>Above the review threshold and below the decline threshold.</small></div></li>
-<li><div><strong>Decision recorded</strong><small>In the live design, the relay acknowledgement appears separately.</small></div></li>
+<li><div><strong>Decision recorded</strong><small>The live console tracks relay acknowledgement separately.</small></div></li>
 </ol>
 <div class="actions"><button class="primary" data-go="1">Try another policy →</button></div>
 </section>
@@ -103,13 +103,13 @@ meter{width:100%;height:20px}
 </section>
 <section hidden>
 <h2 tabindex="-1">Should we replace the model?</h2>
-<p>Release decisions need evidence from many payments. This panel uses separate, recorded Phase 8 rehearsals.</p>
-<div class="box"><strong>Baseline retained</strong><p>The registered challenger failed evaluation 1. It can run in shadow mode only.</p></div>
+<p>Across two 500-payment windows, feature drift was detected while the score distribution remained stable. This triggers investigation. This panel uses separate, recorded Phase 8 rehearsals.</p>
+<div class="box"><strong>Baseline retained</strong><p>The registered challenger failed evaluation 1. The challenger increased policy cost by 6,231.85 units (2.18%) across 85,429 payments. Cost improvement and statistical significance both failed.</p></div>
 <h3>Amount-aware policy rehearsal</h3>
 <div class="line">Reviewed payments <strong>10 of 100</strong></div>
 <div class="line">Queue capacity <strong>3 of 100</strong></div>
 <div class="line">Canary gate <span class="tag">BLOCKED</span></div>
-<p>Seven reviews above capacity. The separate approved test fixture demonstrated rollback without changing the active deployment.</p>
+<p>Seven reviews above capacity. A separate routing fixture passed 100 shadow pairs. One deliberately selected payment entered the 1% canary. After rollback, its retry preserved the canary decision.</p>
 <div class="actions"><button data-go="1">Compare thresholds</button><button class="primary" data-go="0">Return to trace</button></div>
 </section>
 </article>
