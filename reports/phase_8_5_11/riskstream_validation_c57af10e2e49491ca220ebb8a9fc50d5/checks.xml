@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="46" time="192.840" timestamp="2026-12-14T23:09:56.816694+05:30" hostname="KaushiK"><testcase classname="tests.unit.test_drift" name="test_psi_of_identical_data_is_zero" time="0.646" /><testcase classname="tests.unit.test_drift" name="test_psi_of_two_samples_from_one_distribution_is_stable" time="0.008" /><testcase classname="tests.unit.test_drift" name="test_psi_flags_a_one_sd_mean_shift" time="0.006" /><testcase classname="tests.unit.test_drift" name="test_psi_known_value_on_value_bins" time="0.003" /><testcase classname="tests.unit.test_drift" name="test_unseen_value_and_missing_values_count_as_drift" time="0.003" /><testcase classname="tests.unit.test_drift" name="test_all_missing_reference_is_not_evaluated" time="0.002" /><testcase classname="tests.unit.test_drift" name="test_ks_statistic_matches_a_known_shift_and_zero_for_equal" time="0.011" /><testcase classname="tests.unit.test_drift" name="test_feature_drift_flags_only_the_shifted_columns" time="0.073" /><testcase classname="tests.unit.test_drift" name="test_feature_drift_orders_most_drifted_first" time="0.031" /><testcase classname="tests.unit.test_drift" name="test_clean_window_is_not_flagged" time="0.085" /><testcase classname="tests.unit.test_drift" name="test_injected_drift_is_flagged_in_features_score_and_fraud_rate" time="0.081" /><testcase classname="tests.unit.test_drift" name="test_small_window_is_not_evaluated" time="0.005" /><testcase classname="tests.unit.test_drift" name="test_window_report_without_truth_omits_fraud_rate" time="0.043" /><testcase classname="tests.unit.test_drift" name="test_two_proportion_z_edge_cases" time="0.002" /><testcase classname="tests.unit.test_drift" name="test_gauges_publish_latest_full_window_and_clear_stale_ones" time="0.011" /><testcase classname="tests.unit.test_drift" name="test_render_markdown_handles_partial_and_unevaluated_windows" time="0.002" /><testcase classname="tests.api.test_console_performance" name="test_observed_performance" time="2.511" /><testcase classname="tests.api.test_console_performance" name="test_offline_report_scope" time="0.016" /><testcase classname="tests.api.test_console_clock" name="test_access_and_readiness" time="0.902" /><testcase classname="tests.api.test_console_clock" name="test_clock_persistence" time="2.203" /><testcase classname="tests.api.test_cases" name="test_investigation" time="1.871" /><testcase classname="tests.api.test_policy_lab" name="test_comparison_and_cost" time="0.004" /><testcase classname="tests.api.test_policy_lab" name="test_bounds" time="0.003" /><testcase classname="tests.api.test_policy_lab" name="test_incompatible[patch0-unsupported_policy]" time="0.002" /><testcase classname="tests.api.test_policy_lab" name="test_incompatible[patch1-mixed_policy]" time="0.002" /><testcase classname="tests.api.test_policy_lab" name="test_incompatible[patch2-mixed_policy]" time="0.002" /><testcase classname="tests.api.test_policy_lab" name="test_incompatible[patch3-inconsistent_score]" time="0.002" /><testcase classname="tests.api.test_policy_lab" name="test_freeze_and_scope" time="2.124" /><testcase classname="tests.api.test_explanation" name="test_threshold_boundaries[0-APPROVE]" time="0.003" /><testcase classname="tests.api.test_explanation" name="test_threshold_boundaries[0.2-REVIEW]" time="0.003" /><testcase classname="tests.api.test_explanation" name="test_threshold_boundaries[0.5-DECLINE]" time="0.002" /><testcase classname="tests.api.test_explanation" name="test_threshold_boundaries[1-DECLINE]" time="0.002" /><testcase classname="tests.api.test_explanation" name="test_costs_are_historical" time="0.002" /><testcase classname="tests.api.test_explanation" name="test_attribution_guards" time="0.006" /><testcase classname="tests.api.test_explanation" name="test_explanation_scope" time="1.114" /><testcase classname="tests.api.test_console" name="test_session_and_scope" time="1.088" /><testcase classname="tests.api.test_console" name="test_overview_excludes_retries_and_bounds_activity" time="0.783" /><testcase classname="tests.api.test_console" name="test_idempotency_cursor_and_control" time="0.932" /><testcase classname="tests.api.test_console" name="test_restart_and_failed_ack" time="1.150" /><testcase classname="tests.api.test_console" name="test_payment_simulator" time="1.035" /><testcase classname="tests.api.test_console" name="test_simulator_scope" time="0.992" /><testcase classname="tests.api.test_console" name="test_lifecycle_pending_and_scope" time="0.829" /><testcase classname="tests.api.test_console" name="test_lifecycle_legacy_release_and_limits" time="1.601" /><testcase classname="tests.integration.test_console" name="test_browser_replay" time="15.897" /><testcase classname="tests.integration.test_console" name="test_policy_lab_demo" time="144.396"><failure message="httpx.ReadTimeout: timed out">venv\Lib\site-packages\httpx\_transports\default.py:101: in map_httpcore_exceptions
+    yield
+venv\Lib\site-packages\httpx\_transports\default.py:250: in handle_request
+    resp = self._pool.handle_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpcore\_sync\connection_pool.py:256: in handle_request
+    raise exc from None
+venv\Lib\site-packages\httpcore\_sync\connection_pool.py:236: in handle_request
+    response = connection.handle_request(
+venv\Lib\site-packages\httpcore\_sync\connection.py:103: in handle_request
+    return self._connection.handle_request(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpcore\_sync\http11.py:136: in handle_request
+    raise exc
+venv\Lib\site-packages\httpcore\_sync\http11.py:106: in handle_request
+    ) = self._receive_response_headers(**kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpcore\_sync\http11.py:177: in _receive_response_headers
+    event = self._receive_event(timeout=timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpcore\_sync\http11.py:217: in _receive_event
+    data = self._network_stream.read(
+venv\Lib\site-packages\httpcore\_backends\sync.py:126: in read
+    with map_exceptions(exc_map):
+         ^^^^^^^^^^^^^^^^^^^^^^^
+..\..\AppData\Local\Programs\Python\Python314\Lib\contextlib.py:162: in __exit__
+    self.gen.throw(value)
+venv\Lib\site-packages\httpcore\_exceptions.py:14: in map_exceptions
+    raise to_exc(exc) from exc
+E   httpcore.ReadTimeout: timed out
+
+The above exception was the direct cause of the following exception:
+tests\integration\test_console.py:255: in test_policy_lab_demo
+    response = client.get(drift_path).raise_for_status()
+               ^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpx\_client.py:1053: in get
+    return self.request(
+venv\Lib\site-packages\httpx\_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpx\_client.py:914: in send
+    response = self._send_handling_auth(
+venv\Lib\site-packages\httpx\_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+venv\Lib\site-packages\httpx\_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpx\_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv\Lib\site-packages\httpx\_transports\default.py:249: in handle_request
+    with map_httpcore_exceptions():
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\AppData\Local\Programs\Python\Python314\Lib\contextlib.py:162: in __exit__
+    self.gen.throw(value)
+venv\Lib\site-packages\httpx\_transports\default.py:118: in map_httpcore_exceptions
+    raise mapped_exc(message) from exc
+E   httpx.ReadTimeout: timed out</failure></testcase><testcase classname="tests.integration.test_postgres" name="test_schema_matches_models" time="4.095" /></testsuite></testsuites>

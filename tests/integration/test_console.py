@@ -251,6 +251,15 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
             assert not outcomes
         else:
             assert len(outcomes) == 1 and outcomes[0]["details"]["is_fraud"] is True
+    drift_path = path + "/performance?view=drift&transaction_id=ieee_3405305&role=champion"
+    response = client.get(drift_path, timeout=30).raise_for_status()
+    assert response.headers["cache-control"] == "no-store"
+    drift = response.json()
+    assert drift["payments"] == 1024 and drift["drift"]["evaluated"]
+    assert drift["drift"]["reference_rows"] == drift["drift"]["rows"] == 500
+    assert drift["drift"]["features_drifted"] > 0 and drift["drift"]["score"]["status"] == "stable"
+    assert drift["retraining"] == {"mode": "offline", "investigate_drift": True}
+    assert all(k not in response.text for k in ("is_fraud", "oracle", "label_time", "mlflow_run_id"))
     assert client.post(clock, headers=headers, json=move).json() == result
     assert client.post(clock, headers=headers, json=move | {"elapsed_s": 3600}).status_code == 409
     assert client.get(clock).json() == state
@@ -275,10 +284,11 @@ def test_policy_lab_demo(live_api, broker_env, postgres_engine):  # noqa: F811
         assert len(fresh.get(clock).json()["history"]) == 5
         performance = fresh.get(path + "/performance").raise_for_status().json()
         assert fresh.get(path + "/performance?transaction_id=ieee_3405305&role=champion").json() == performance
-        reconcile_performance(performance, sessions, model)
+        assert fresh.get(drift_path, timeout=30).json()["drift"] == drift["drift"]
+        reconcile_performance(performance, sessions, model, drift["drift"])
 
 
-def reconcile_performance(data, sessions, model):
+def reconcile_performance(data, sessions, model, shifts):
     from datetime import datetime, timedelta
 
     import numpy as np
@@ -307,6 +317,16 @@ def reconcile_performance(data, sessions, model):
     epoch = AppConfig.load().simulation_epoch
     ref = pl.read_parquet(features_dir() / "val.parquet", n_rows=1024)
     prob = model.bundle.predict_proba(ref.select(model.feature_names).to_numpy().astype(np.float32))
+    from riskstream.monitoring.drift import window_report
+
+    def window(start):
+        scores = prob[start:start+500]
+        return dict(features=ref.select(model.feature_names).slice(start, 500), probability=scores,
+                    decision=np.array([model.policy.decide(p).decision for p in scores]))
+
+    check = window_report(window(0), window(524), sorted(model.feature_names))
+    assert shifts["score"] == check["score"] and shifts["decision_mix"] == check["decision_mix"]
+    assert shifts["top_features"][:15] == check["top_features"]
     offline = ref.select("transaction_id", "amount", "is_fraud",
                          ieee_event_time(pl.col("event_time_s"), epoch)).with_columns(
         pl.Series("probability", prob), pl.Series("decision", [model.policy.decide(p).decision for p in prob]))

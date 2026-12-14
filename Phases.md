@@ -137,7 +137,7 @@ flowchart LR
 | 7 | Learning from outcomes | **done** (5 of 5 parts) | delayed labels, performance and drift monitoring, retraining, champion/challenger |
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
-| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.10 performance monitoring](docs/phase_8_5_10.md) complete |
+| 8.5 | Interactive RiskStream Operations Console | in progress | [8.5.11 drift monitoring](docs/phase_8_5_11.md) complete |
 | 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
@@ -1346,9 +1346,12 @@ advances verified scenarios and compares resolved cases with released outcomes.
 release coverage, maturity, observed precision and recall, costs and weekly
 results for the selected serving cohort.
 
-**Next, 8.5.11** adds drift monitoring.
-Later stages cover the clock, performance, drift, releases,
-guided mode and browser verification. Phase 9 follows the console integration tests.
+**8.5.11 complete.** [Drift monitoring](docs/phase_8_5_11.md) compares two
+500-payment windows and distinguishes distribution changes from historical
+offline training results.
+
+**Next, 8.5.12** adds model release and governance. Guided mode and console
+integration testing follow before Phase 9.
 
 ---
 

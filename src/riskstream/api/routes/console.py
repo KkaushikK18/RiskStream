@@ -152,6 +152,7 @@ Rate = Annotated[float | None, Query(ge=0, le=1, allow_inf_nan=False)]
 
 @router.get("/scenarios/{scenario}/performance")
 def performance(request: Request, response: Response, scenario: str, user: Viewer,
+                view: Literal["performance", "drift"] = "performance",
                 transaction_id: str | None = Query(None, pattern=IDENTIFIER),
                 role: Literal["champion", "canary"] = "champion"):
     """Observed performance for a single serving cohort within the verified scenario."""
@@ -168,7 +169,13 @@ def performance(request: Request, response: Response, scenario: str, user: Viewe
                 or row.scored_count != job.spec["count"] or utc(row.epoch) != request.app.state.cfg.simulation_epoch
                 or clock.anchor(s, job, utc(row.epoch)) is None):
             raise AppError(409, "clock_range", "The saved clock does not match this replay.")
-        return report(s, scenario, None, None, transaction_id, role, include_drift=False)
+        result = report(s, scenario, None, None, transaction_id, role, view=view)
+        if view == "drift":
+            from riskstream.config import PROJECT_ROOT
+            from riskstream.console.retraining import latest_run
+
+            result["offline_run"] = latest_run(PROJECT_ROOT / "reports" / "retrain", result["model_version"])
+        return result
 
 
 @router.get("/scenarios/{scenario}/transactions/{tid}/policy-lab")

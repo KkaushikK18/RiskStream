@@ -172,6 +172,20 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #perfWeekly{margin-top:14px}#perfWeekly summary{cursor:pointer;font-weight:600}
 @media(max-width:820px){#perfCards{grid-template-columns:repeat(2,minmax(0,1fr))}#perfDetail{grid-template-columns:1fr}
 #perfContent,#performance .perfHead{padding:12px}#performance button,#performance select{padding:6px 8px;font-size:13px}}
+#perfModes{justify-content:flex-start;margin-bottom:12px}
+#perfModes [aria-pressed=true]{background:#086958;color:white;border-color:#086958}
+#driftBody>*+*{margin-top:14px}
+#driftCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#driftCards article{border-top-color:#168776;padding:12px}
+#driftCards strong{font-size:22px}#driftCards article.alert{border-top-color:#c18424}
+#driftStrip{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:9px 0}
+#driftStrip i{background:currentColor}
+.stable{color:#086958}.moderate{color:#965c08}.drifted{color:#ad3737}.not_evaluated{color:#617481}
+#driftSignal{padding:12px;background:#edf5f3;border-radius:8px}
+#driftBody .scroll{max-height:330px}#driftBody td:not(:first-child),#driftBody th:not(:first-child){text-align:right}
+#driftBody td:first-child{white-space:normal;min-width:125px}
+#driftSearch{width:175px}#driftBody summary{font-weight:600}
+@media(max-width:600px){#driftCards{grid-template-columns:1fr}#driftCards article{padding:9px}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -236,7 +250,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 </div></section>
 <section id="clockBar" class="row" hidden>
 <div><small>SIMULATION CLOCK</small><div id="clockBrief"></div></div>
-<div class="row"><button id="openClock">Open clock</button><button id="openPerf">Performance</button></div></section>
+<div class="row"><button id="openClock">Open clock</button><button id="openPerf">Performance</button><button id="openDrift">Drift</button></div></section>
 <div id="stats"></div>
 <section id="cases" hidden>
 <div class="row"><div><small>MANUAL REVIEW</small><h2>Investigation queue</h2></div>
@@ -267,7 +281,30 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <div class="row"><select id="perfRole" aria-label="Serving role"><option value="champion">Champion</option><option value="canary">Canary</option></select>
 <button id="perfRefresh">Refresh metrics</button><button class="primary" id="perfClock">Simulation clock</button>
 <button class="close" aria-label="Close performance">&times;</button></div></div>
-<div id="perfContent"><p id="perfStatus" role="status"></p>
+<div id="perfContent"><div id="perfModes" class="row" role="group" aria-label="Monitoring view">
+<button id="perfTab" aria-pressed="true">Performance</button><button id="driftTab" aria-pressed="false">Drift</button></div>
+<p id="perfStatus" role="status"></p>
+<div id="driftBody" hidden>
+<div><b id="driftScope"></b><p id="driftIdentity"></p></div>
+<div id="driftSignal"></div>
+<div id="driftMeasured">
+<div id="driftCards"></div>
+<div id="driftStrip" aria-hidden="true"></div><p id="driftLegend"></p>
+<section><h3>Decision mix</h3><p id="driftWindows"></p>
+<div class="scroll"><table><thead><tr><th>Action</th><th>First window</th><th>Last window</th><th>Change (pp)</th></tr></thead>
+<tbody id="mixRows"></tbody></table></div><p id="driftMeans"></p></section>
+<section><div class="row"><h3>Feature shifts</h3><div class="row">
+<input id="driftSearch" type="search" placeholder="Find a feature" aria-label="Search drift features">
+<select id="driftFilter" aria-label="Filter drift status"><option value="">All features</option><option value="drifted">Drifted</option>
+<option value="moderate">Moderate</option><option value="stable">Stable</option><option value="not_evaluated">Not evaluated</option></select></div></div>
+<p id="driftRules"></p><p id="driftMatches" role="status"></p>
+<div class="scroll" tabindex="0" aria-label="Feature comparison"><table><thead><tr><th>Feature</th><th>Status</th><th>PSI</th><th>KS</th><th>Missing first</th><th>Missing last</th></tr></thead>
+<tbody id="driftRows"></tbody></table></div>
+<p>Population Stability Index (PSI) measures distribution change using bins from the first window. The Kolmogorov-Smirnov statistic (KS) measures the largest gap between cumulative distributions. Missing values are compared separately. A feature with no finite reference values has no PSI.</p>
+</section></div>
+<section><h3>Offline retraining</h3><p id="driftRun"></p>
+<p>Monitoring never trains or deploys a model. Check time-of-day patterns, input quality and mature performance before considering retraining.</p></section>
+</div>
 <div id="perfBody" hidden>
 <div><b id="perfScope"></b><p id="perfIdentity"></p></div>
 <div id="perfCards"></div>
@@ -421,6 +458,66 @@ const journey=[
 const friendly=id=>journey.find(row=>row[0]===id)?.[1]||id.replaceAll('_',' ');
 const stamp=at=>at?new Date(at).toISOString().replace('T',' ').replace('Z',' UTC'):'Not recorded';
 let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=0,stages=[];
+let monitoringView='performance',driftFeatures=[];
+const driftNumber=x=>x==null?'Unavailable':x.toFixed(4);
+function filterDrift(){
+  const query=$('driftSearch').value.trim().toLowerCase(),status=$('driftFilter').value;
+  const rows=driftFeatures.filter(f=>(!status||f.status===status)&&f.feature.toLowerCase().includes(query));
+  $('driftMatches').textContent=fmt(rows.length)+' of '+fmt(driftFeatures.length)+' features / Highest PSI first';
+  $('driftRows').replaceChildren(...rows.map(f=>{
+    const tr=perfRow([f.feature,f.status.replaceAll('_',' '),driftNumber(f.psi),driftNumber(f.ks),
+      perfRate(f.ref_missing),perfRate(f.cur_missing)]);
+    tr.children[1].className=f.status;return tr;
+  }));
+  $('driftRows').closest('.scroll').scrollTop=0;
+}
+$('driftSearch').oninput=$('driftFilter').onchange=filterDrift;
+function renderDrift(r){
+  const d=r.drift,run=r.offline_run;
+  $('driftScope').textContent=fmt(r.payments)+' of '+fmt(r.scenario_count)+' payments / '+r.split+' / '+stamp(r.as_of);
+  $('driftIdentity').textContent=[perfPayment?.id,r.role,r.model_version,r.policy_version,r.feature_version,r.scenario_id].filter(Boolean).join(' / ');
+  $('driftRun').textContent=run?'Separate completed run for this champion: '+run.version+' / simulation day '+run.as_of_day+
+    ' / '+fmt(run.fit_rows)+' training rows / '+fmt(run.validation_rows)+' validation rows / validation PR-AUC '+driftNumber(run.pr_auc)+
+    '. This historical result does not establish a promotion or a response to this replay.':'No matching offline training report is available for this model.';
+  $('driftMeasured').hidden=!d.evaluated;
+  driftFeatures=d.top_features||[];
+  if(!d.evaluated){
+    $('driftSignal').textContent='Insufficient sample. '+fmt(d.available)+' of '+fmt(d.required)+' required payments. Replay at least '+
+      fmt(d.required)+' matching payments for two separate windows of '+fmt(r.window)+'. Advancing time alone cannot increase the sample.';
+    return;
+  }
+  $('driftSignal').textContent=(r.retraining.investigate_drift?'Investigate distribution changes. ':'No PSI drift threshold crossed. ')+
+    'This compares earlier and later payments within the replay. A shift alone cannot establish a decline in accuracy.';
+  $('driftWindows').textContent='First '+fmt(r.window)+' through '+d.reference_end+' / Last '+fmt(r.window)+' from '+d.current_start+
+    ' / '+fmt(r.payments-2*r.window)+' middle payments excluded.';
+  const cards=$('driftCards');cards.replaceChildren();
+  function card(label,value,desc,alert){
+    const el=node('article','',alert?'alert':'');el.append(node('b',label),node('strong',value),node('p',desc));cards.append(el);
+  }
+  card('Score PSI',driftNumber(d.score.psi),d.score.status+' / KS '+driftNumber(d.score.ks),d.score.status==='drifted');
+  card('Drifted features',fmt(d.features_drifted)+' / '+fmt(d.features_evaluated),perfRate(d.drifted_share)+' of measured features',d.features_drifted>0);
+  card('Largest feature PSI',driftNumber(d.max_psi),d.max_psi==null?'No measurable features':driftFeatures[0].feature,d.max_psi>=r.drifted);
+  const counts={stable:d.features_evaluated-d.features_moderate-d.features_drifted,moderate:d.features_moderate,
+    drifted:d.features_drifted,not_evaluated:driftFeatures.length-d.features_evaluated};
+  $('driftStrip').replaceChildren(...Object.entries(counts).map(([k,n])=>{
+    const bar=node('i','',k);bar.style.flex=String(n);return bar;
+  }));
+  $('driftLegend').textContent=Object.entries(counts).map(([k,n])=>fmt(n)+' '+k.replaceAll('_',' ')).join(' / ');
+  $('mixRows').replaceChildren(...Object.entries(d.decision_mix).map(([name,m])=>
+    perfRow([name,percent(m.reference),percent(m.current),(m.change>0?'+':'')+(100*m.change).toFixed(2)])));
+  $('driftMeans').textContent='Mean predicted risk moved from '+percent(d.score.mean_reference)+' to '+percent(d.score.mean_current)+'. Changes are in percentage points.';
+  $('driftRules').textContent='Moderate from PSI '+r.moderate.toFixed(2)+' / Drifted from '+r.drifted.toFixed(2)+'. Status uses unrounded PSI.';
+  filterDrift();
+}
+function setMonitoringView(view){
+  monitoringView=view;
+  $('perfTitle').textContent=view==='drift'?'Drift monitoring':'Performance monitoring';
+  $('perfTab').setAttribute('aria-pressed',String(view==='performance'));
+  $('driftTab').setAttribute('aria-pressed',String(view==='drift'));
+  $('performance').scrollTop=0;loadPerformance();
+}
+$('perfTab').onclick=()=>setMonitoringView('performance');
+$('driftTab').onclick=()=>setMonitoringView('drift');
 let perfVersion=0,perfPayment=null,perfTime=null;
 const perfRate=v=>v==null?'Unavailable':percent(v);
 const perfUnits=v=>v==null?'Unavailable':v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -476,8 +573,8 @@ function renderPerformance(r){
 async function loadPerformance(){
   if(!job||!$('performance').open)return;
   const version=++perfVersion,role=$('perfRole').value;
-  $('perfBody').hidden=true;$('perfStatus').textContent='Checking the saved clock and released outcomes...';
-  const params=new URLSearchParams({role});
+  $('driftBody').hidden=$('perfBody').hidden=true;$('perfStatus').textContent=monitoringView==='drift'?'Comparing the first and last payment windows...':'Checking the saved clock and released outcomes...';
+  const params=new URLSearchParams({role,view:monitoringView});
   if(perfPayment)params.set('transaction_id',perfPayment.id);
   try{
     const r=await api('/scenarios/'+job.scenario_id+'/performance?'+params);
@@ -485,24 +582,27 @@ async function loadPerformance(){
     if(r.scenario_id!==job.scenario_id||r.role!==role||(perfPayment&&
         (r.model_version!==perfPayment.model||r.policy_version!==perfPayment.policy||r.feature_version!==perfPayment.feature)))
       throw Error('Cohort mismatch. Refresh the transaction.');
-    renderPerformance(r);perfTime=r.as_of;
-    $('perfStatus').textContent='';$('perfBody').hidden=false;
+    if(monitoringView==='drift')renderDrift(r);else renderPerformance(r);
+    perfTime=r.as_of;$('perfStatus').textContent='';
+    $(monitoringView==='drift'?'driftBody':'perfBody').hidden=false;
   }catch(err){
     if(version===perfVersion)$('perfStatus').textContent=err.message+(err.message.includes('filter by model')?
       ' Open a transaction and choose Cohort performance.':'');
   }
 }
-function openPerformance(payment){
+function openPerformance(payment,view='performance'){
+  $('driftSearch').value=$('driftFilter').value='';
   stopWalk();perfTime=null;perfPayment=payment;
   $('perfRole').value=payment?.role||'champion';$('perfRole').disabled=!!payment;
-  $('perfWeekly').open=false;$('performance').showModal();$('performance').scrollTop=0;loadPerformance();
+  $('perfWeekly').open=false;$('performance').showModal();setMonitoringView(view);
 }
+$('openDrift').onclick=()=>openPerformance(null,'drift');
 $('openPerf').onclick=()=>openPerformance(null);
 $('tracePerf').onclick=()=>{
   const p=activePrediction;
   if(p)openPerformance({id:selectedTrace.transaction_id,role:p.role,model:p.model_version,policy:p.policy_version,feature:p.feature_version});
 };
-$('performance').onclose=()=>{if(!$('performance').open){perfVersion++;perfPayment=perfTime=null;$('perfBody').hidden=true}};
+$('performance').onclose=()=>{if(!$('performance').open){perfVersion++;perfPayment=perfTime=null;driftFeatures=[];$('driftBody').hidden=$('perfBody').hidden=true}};
 $('perfRole').onchange=$('perfRefresh').onclick=loadPerformance;
 const milestones=[[0,'Batch end'],[3600,'1 hour'],[7200,'2 hours'],[86400,'1 day'],[2592000,'30 days']];
 let clockPending=false,clockState=null,clockTarget=null,clockVersion=0,clockBusy=false,clockStale=false,watchOutcome=null;

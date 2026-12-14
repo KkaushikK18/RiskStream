@@ -8,7 +8,8 @@ def test_observed_performance(console):  # noqa: F811
     c = console
     sid = c.post(JOBS, headers=pair(c), json=SPEC).json()["scenario_id"]
     path = JOBS + "/" + sid + "/performance"
-    assert c.get(path).status_code == 409
+    drift = path + "?view=drift"
+    assert c.get(path).status_code == c.get(drift).status_code == 409
     epoch = c.app.state.cfg.simulation_epoch
     now = epoch + timedelta(days=30)
     with c.app.state.sessions.begin() as s:
@@ -30,6 +31,10 @@ def test_observed_performance(console):  # noqa: F811
         s.add(IEEEClockRow(scenario_id=sid, epoch=epoch, as_of=now, score_ids=ids,
                            split="val", start_offset=0, scored_count=2))
     pair(c, viewer=True)
+    small = c.get(drift).json()
+    assert small["drift"]["available"] == 2 and small["drift"]["required"] == 1000
+    assert not small["drift"]["evaluated"] and small["retraining"]["investigate_drift"] is None
+    assert c.get(drift + "&role=canary").status_code == 404
     resp = c.get(path)
     assert resp.status_code == 200, resp.text
     assert resp.headers["cache-control"] == "no-store"
@@ -48,6 +53,8 @@ def test_observed_performance(console):  # noqa: F811
         score = s.get(IEEEReplayRow, ids[1])
         score.result = score.result | {"model_version": "v2"}
     assert c.get(path).status_code == 409
+    assert c.get(drift).status_code == 409
+    assert c.get(drift + "&transaction_id=pay0").json()["payments"] == 1
     assert c.get(path + "?transaction_id=pay0").json()["overall"]["payments"] == 1
     with c.app.state.sessions.begin() as s:
         score = s.get(IEEEReplayRow, ids[1])
@@ -58,4 +65,20 @@ def test_observed_performance(console):  # noqa: F811
         s.get(IEEEClockRow, sid).score_ids = None
     assert c.get(path).status_code == 409
     pair(c, owner="other")
-    assert c.get(path).status_code == 404
+    assert c.get(path).status_code == c.get(drift).status_code == 404
+
+
+def test_offline_report_scope(tmp_path):
+    import json
+
+    from riskstream.console.retraining import latest_run
+
+    version = "20261201-ieee_cis-retrain-demo"
+    record = dict(dataset="ieee_cis", window=dict(as_of_day=182),
+                  fit=dict(version=version, champion_version="m1", bundle="private",
+                           counts=dict(fit_rows=400, val_rows=200), val=dict(pr_auc=.59)))
+    (tmp_path / (version + ".json")).write_text(json.dumps(record))
+    (tmp_path / "20261202-ieee_cis-retrain-broken.json").write_text("{")
+    assert latest_run(tmp_path, "m2") is None
+    run = latest_run(tmp_path, "m1")
+    assert run["version"] == version and run["pr_auc"] == .59 and "bundle" not in run

@@ -1,6 +1,7 @@
 """Monitoring from immutable decisions and released observations only."""
 
 from datetime import timedelta
+from typing import Literal
 
 import polars as pl
 from sqlalchemy import and_, select
@@ -15,7 +16,7 @@ from riskstream.storage.database import utc
 from riskstream.storage.models import IEEEClockRow, IEEEOutcomeRow, IEEEReplayRow
 
 
-def distribution(session: Session, frame: pl.DataFrame) -> dict:
+def distribution(session: Session, frame: pl.DataFrame, *, all_features=False) -> dict:
     # Fixed, disjoint endpoints of the ordered replay. Bound feature memory for long scenarios.
     size = drift.MIN_WINDOW_ROWS
     if len(frame) < 2 * size:
@@ -25,6 +26,8 @@ def distribution(session: Session, frame: pl.DataFrame) -> dict:
     ids = selected["score_id"].to_list()
     vectors = dict(session.execute(select(IEEEReplayRow.id, IEEEReplayRow.features)
                                    .where(IEEEReplayRow.id.in_(ids))).all())
+    if len(vectors) != len(ids) or not vectors[ids[0]]:
+        raise AppError(409, "features_missing", "Verified feature history is incomplete")
     names = sorted(vectors[ids[0]])
     if any(v.keys() != vectors[ids[0]].keys() for v in vectors.values()):
         raise AppError(409, "feature_conflict", "Stored feature contracts differ")
@@ -35,7 +38,7 @@ def distribution(session: Session, frame: pl.DataFrame) -> dict:
         return {"features": features.slice(start, size), "probability": part["probability"].to_numpy(),
                 "decision": part["decision"].to_numpy()}
 
-    return drift.window_report(window(0), window(size), names) | {
+    return drift.window_report(window(0), window(size), names, top=len(names) if all_features else 15) | {
         "reference_rows": size, "reference_end": selected["transaction_id"][size - 1],
         "current_start": selected["transaction_id"][size]}
 
@@ -46,7 +49,7 @@ def public_metrics(section: dict) -> dict:
 
 
 def report(session: Session, scenario: str, model_version: str | None, policy_version: str | None,
-           transaction_id: str | None, role: str, *, include_drift: bool = True) -> dict:
+           transaction_id: str | None, role: str, *, view: Literal["full", "performance", "drift"] = "full") -> dict:
     clock = session.get(IEEEClockRow, scenario)
     if clock is None:
         raise AppError(404, "clock_not_found", "Start the scenario clock before monitoring")
@@ -91,6 +94,13 @@ def report(session: Session, scenario: str, model_version: str | None, policy_ve
         ieee_event_time(pl.col("event_time_s"), epoch), pl.lit(None, dtype=pl.Boolean).alias("is_fraud"))
     if frame["event_time"].max() > now:
         raise AppError(409, "future_payment", "Cohort extends beyond the simulation clock")
+    if view == "drift":
+        shifts = distribution(session, frame, all_features=True)
+        return dict(scenario_id=scenario, role=role, model_version=model, policy_version=policy,
+                    feature_version=feature, split=clock.split, as_of=now, payments=len(records),
+                    scenario_count=clock.scored_count, window=drift.MIN_WINDOW_ROWS,
+                    moderate=drift.PSI_MODERATE, drifted=drift.PSI_DRIFTED, drift=shifts,
+                    retraining=investigation(shifts))
     maturity = timedelta(hours=LabelConfig.load("ieee_cis").chargeback.max_hours)
     limits = {r.review_limit for r in records}
     limit = limits.pop() if len(limits) == 1 else None
@@ -110,7 +120,7 @@ def report(session: Session, scenario: str, model_version: str | None, policy_ve
         },
         "weeks": [public_metrics(w) for w in stats["weeks"]],
     }
-    if not include_drift:
+    if view == "performance":
         by_decision = {}
         for decision in ("APPROVE", "REVIEW", "DECLINE"):
             group = mature.filter(pl.col("decision") == decision)
@@ -121,7 +131,11 @@ def report(session: Session, scenario: str, model_version: str | None, policy_ve
             )
         return result | {"scenario_count": clock.scored_count, "by_decision": by_decision}
     shifts = distribution(session, frame)
+    return result | {"drift": shifts, "retraining": investigation(shifts)}
+
+
+def investigation(shifts):
     signal = None
     if shifts["evaluated"]:
         signal = shifts["score"]["status"] == "drifted" or shifts["features_drifted"] > 0
-    return result | {"drift": shifts, "retraining": {"mode": "offline", "investigate_drift": signal}}
+    return {"mode": "offline", "investigate_drift": signal}

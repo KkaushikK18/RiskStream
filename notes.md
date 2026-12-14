@@ -1070,8 +1070,8 @@ You can perform this entire demonstration through the frontend without modifying
 |8.5.8|Investigation and Case Management|Complete|
 |8.5.9|Interactive Simulation Clock|Complete|
 |8.5.10|Performance Monitoring|Complete|
-|8.5.11|Drift Monitoring|Next|
-|8.5.12|Model Release and Governance|Pending|
+|8.5.11|Drift Monitoring|Complete|
+|8.5.12|Model Release and Governance|Next|
 |8.5.13|Guided Demonstration Mode|Pending|
 |8.5.14|Complete Console Integration Testing|Pending|
 
@@ -1125,3 +1125,12 @@ outcomes have been released. Four of 24 reviews are fraud (16.67% precision).
 Eight approvals are known fraud, so observed recall is 4/12 (33.33%).
 The estimated subtotal of 1,212.82 units excludes unknown false decline costs.
 See the [performance walkthrough](docs/phase_8_5_10.md).
+
+# Phase 8.5.11 Drift Monitoring (complete)
+
+Select **Drift** on the overview or inside Cohort performance. The first
+and last 500 validation payments show 11 drifted features among 406 measured.
+Score PSI remains stable at 0.0797. The decline share increases from 1.6%
+to 4.8%. Investigate time of day and the score tail before drawing conclusions.
+The offline retraining card reports a separate historical run. See the
+[walkthrough and calculations](docs/phase_8_5_11.md).
