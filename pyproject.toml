@@ -44,6 +44,9 @@ riskstream = "riskstream.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"riskstream.console" = ["*.html", "release_rehearsal.json"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"

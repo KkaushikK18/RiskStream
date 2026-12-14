@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -82,6 +83,7 @@ def test_ieee_release(engine, tmp_path, monkeypatch):  # noqa: F811
             stats = status(s, "ieee_cis")
             assert stats["attempts"] == 100 and stats["errors"] == 0
             assert stats["candidate"]["mature_label_metrics"]["n"] > 0
+            amount_shadow = stats
             print("Amount-aware policy", stats["guard"], stats["candidate"])
             if stats["guard"]:
                 with pytest.raises(ValueError, match="healthy"):
@@ -102,6 +104,7 @@ def test_ieee_release(engine, tmp_path, monkeypatch):  # noqa: F811
             client.post(endpoint, headers=headers, json=item.model_dump()).raise_for_status()
         controller.pool.submit(lambda: None).result(timeout=30)
         with Session(engine) as s, s.begin():
+            routing_shadow = status(s, "ieee_cis")
             transition(s, "ieee_cis", "test", controller.candidate, 1)
         payment = next(p for p in payments("canary", "val", 0, 1024)
                        if selected(event_key("canary", p.transaction_id), 1))
@@ -109,6 +112,14 @@ def test_ieee_release(engine, tmp_path, monkeypatch):  # noqa: F811
         first = client.post(endpoint, headers=headers, json=body).raise_for_status().json()
         assert first["role"] == "canary" and first["policy_version"] == "fixture-routing"
         with Session(engine) as s, s.begin():
+            routing_canary = status(s, "ieee_cis")
             transition(s, "ieee_cis", "test")
+            restored = status(s, "ieee_cis")
             assert active(s, "ieee_cis").rollout["mode"] == "baseline"
         assert client.post(endpoint, headers=headers, json=body).json()["role"] == "canary"
+        assert routing_canary["served"] == 1 and restored["mode"] == "baseline"
+        directory = os.getenv("RISKSTREAM_VALIDATION_DIR")
+        if directory:
+            evidence = dict(amount=amount_shadow, shadow=routing_shadow, canary=routing_canary,
+                            rollback=restored, retry_role=first["role"])
+            (Path(directory) / "rehearsal.json").write_text(json.dumps(evidence, indent=2), encoding="utf8")

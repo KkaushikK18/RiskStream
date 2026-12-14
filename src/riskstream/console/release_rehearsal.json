@@ -1,0 +1,168 @@
+{
+  "amount": {
+    "dataset": "ieee_cis",
+    "generation": 3,
+    "status": "active",
+    "mode": "shadow",
+    "percent": 0,
+    "model": "20261124083727-ieee_cis-lightgbm_no_behavior",
+    "policy": "fixture-amount",
+    "reason": null,
+    "review_limit": 0.03,
+    "attempts": 100,
+    "errors": 0,
+    "served": 0,
+    "guard": "review_capacity",
+    "minimum_pairs": 100,
+    "agreement": 0.93,
+    "candidate_p95_ms": 5.287159998624701,
+    "baseline": {
+      "decisions": {
+        "APPROVE": 94,
+        "REVIEW": 3,
+        "DECLINE": 3
+      },
+      "review_share": 0.03,
+      "scores_p10_p50_p90": [
+        0.0014956989463075162,
+        0.006671831811803886,
+        0.05598665840957637
+      ],
+      "mature_label_metrics": {
+        "n": 4,
+        "precision_flagged": 0.0,
+        "recall_flagged": 0.0,
+        "cost": {
+          "total_cost": 153.95,
+          "approved_fraud_loss": 132.95,
+          "reviewed_fraud_leakage": 0.0,
+          "review_cost": 21.0,
+          "false_decline_cost": 0.0
+        }
+      }
+    },
+    "candidate": {
+      "decisions": {
+        "APPROVE": 89,
+        "REVIEW": 10,
+        "DECLINE": 1
+      },
+      "review_share": 0.1,
+      "scores_p10_p50_p90": [
+        0.0014956989463075162,
+        0.006671831811803886,
+        0.05598665840957637
+      ],
+      "mature_label_metrics": {
+        "n": 4,
+        "precision_flagged": 0.0,
+        "recall_flagged": 0.0,
+        "cost": {
+          "total_cost": 153.95,
+          "approved_fraud_loss": 132.95,
+          "reviewed_fraud_leakage": 0.0,
+          "review_cost": 21.0,
+          "false_decline_cost": 0.0
+        }
+      }
+    }
+  },
+  "shadow": {
+    "dataset": "ieee_cis",
+    "generation": 5,
+    "status": "active",
+    "mode": "shadow",
+    "percent": 0,
+    "model": "20261124083727-ieee_cis-lightgbm_no_behavior",
+    "policy": "fixture-routing",
+    "reason": null,
+    "review_limit": 0.03,
+    "attempts": 100,
+    "errors": 0,
+    "served": 0,
+    "guard": null,
+    "minimum_pairs": 100,
+    "agreement": 0.94,
+    "candidate_p95_ms": 5.452304999562329,
+    "baseline": {
+      "decisions": {
+        "APPROVE": 94,
+        "REVIEW": 3,
+        "DECLINE": 3
+      },
+      "review_share": 0.03,
+      "scores_p10_p50_p90": [
+        0.0014956989463075162,
+        0.006671831811803886,
+        0.05598665840957637
+      ],
+      "mature_label_metrics": null
+    },
+    "candidate": {
+      "decisions": {
+        "APPROVE": 100
+      },
+      "review_share": 0.0,
+      "scores_p10_p50_p90": [
+        0.0014956989463075162,
+        0.006671831811803886,
+        0.05598665840957637
+      ],
+      "mature_label_metrics": null
+    }
+  },
+  "canary": {
+    "dataset": "ieee_cis",
+    "generation": 6,
+    "status": "active",
+    "mode": "canary",
+    "percent": 1,
+    "model": "20261124083727-ieee_cis-lightgbm_no_behavior",
+    "policy": "fixture-routing",
+    "reason": null,
+    "review_limit": 0.03,
+    "attempts": 1,
+    "errors": 0,
+    "served": 1,
+    "guard": null,
+    "minimum_pairs": 100,
+    "agreement": 1.0,
+    "candidate_p95_ms": 3.9504999949713238,
+    "baseline": {
+      "decisions": {
+        "APPROVE": 1
+      },
+      "review_share": 0.0,
+      "scores_p10_p50_p90": [
+        0.0039000338591235625,
+        0.0039000338591235625,
+        0.0039000338591235625
+      ],
+      "mature_label_metrics": null
+    },
+    "candidate": {
+      "decisions": {
+        "APPROVE": 1
+      },
+      "review_share": 0.0,
+      "scores_p10_p50_p90": [
+        0.0039000338591235625,
+        0.0039000338591235625,
+        0.0039000338591235625
+      ],
+      "mature_label_metrics": null
+    }
+  },
+  "rollback": {
+    "dataset": "ieee_cis",
+    "generation": 7,
+    "status": "active",
+    "mode": "baseline",
+    "percent": 0,
+    "model": "20261124083727-ieee_cis-lightgbm_no_behavior",
+    "policy": "ieee-1.1.0",
+    "reason": "manual",
+    "review_limit": 0.03
+  },
+  "retry_role": "canary"
+}

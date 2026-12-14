@@ -27,7 +27,7 @@ from riskstream.api.schemas.scoring import (
 )
 from riskstream.api.security import Principal
 from riskstream.api.timeline import RETRY, TRACE, Trace, timeline
-from riskstream.console import cases, clock, policy_lab
+from riskstream.console import cases, clock, governance, policy_lab
 from riskstream.console.access import (
     COOKIE,
     LIFETIME,
@@ -49,6 +49,7 @@ from riskstream.streaming.ieee_replay import payments
 router = APIRouter(prefix="/v1/console", tags=["console"])
 router.include_router(cases.router)
 router.include_router(clock.router)
+router.include_router(governance.router)
 Viewer = Annotated[Identity, Depends(identity)]
 Presenter = Annotated[Identity, Depends(presenter)]
 Key = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_.-]{8,100}$")]

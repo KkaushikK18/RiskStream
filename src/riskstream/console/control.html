@@ -186,6 +186,26 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 #driftBody td:first-child{white-space:normal;min-width:125px}
 #driftSearch{width:175px}#driftBody summary{font-weight:600}
 @media(max-width:600px){#driftCards{grid-template-columns:1fr}#driftCards article{padding:9px}}
+#releases{width:min(1000px,96vw);max-height:94vh;overscroll-behavior:contain;padding:0}
+#releaseNav{background:transparent;color:#c2d6db;border:0;padding:0;font-weight:400}
+#releaseNav:hover{color:#78ebcb}
+#releaseHead{position:sticky;top:0;background:white;z-index:3;padding:15px 20px;border-bottom:1px solid #dae5e2}
+#releaseHead h2{font-size:23px}
+#releaseMain{padding:18px 20px;overflow-wrap:anywhere}
+#releaseMain>*+*,#releaseBody>*+*,#releasePanel>*+*{margin-top:14px}
+#releaseMain h3{font-size:16px;margin:0 0 6px}
+#releaseMain .scroll{max-height:315px;margin:8px 0}
+#releaseMain table{font-size:13px}#releaseMain td:first-child{white-space:normal;min-width:130px}
+#releaseTabs,#demoSteps{justify-content:flex-start;gap:6px}
+#releaseMain button[aria-pressed=true]{background:#086958;color:white;border-color:#086958}
+#releaseSummary{background:#112e39;color:white;padding:16px;border-radius:9px}
+#releaseSummary small{color:#87e3cb}#releaseSummary b{font-size:20px;display:block}
+#releaseSummary p{color:#dbe9e9}
+#releasePanel section{padding:14px}#releasePanel section p+p{margin-top:6px}
+#releasePanel .warning,#releaseStatus:not(:empty){padding:12px;background:#fff5dc;color:#795103;border-radius:8px}
+#releasePanel .good{padding:12px;background:#e8f6f0;color:#086958;border-radius:8px}
+#releasePanel select{max-width:100%}
+@media(max-width:620px){#releaseHead,#releaseMain{padding:12px}#releases button,#releases select{font-size:13px;padding:6px}}
 </style>
 <main>
 <p id="error" role="alert"></p>
@@ -203,7 +223,7 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <details><summary>Need a fresh code?</summary><code>python -m riskstream.cli console-pair --owner demo --analyst demo-analyst</code></details></form>
 </section>
 <div id="desk" hidden>
-<nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><span id="account"></span><button id="logout">Sign out</button></nav>
+<nav><strong class="brand">RiskStream</strong><a href="#overview">Overview</a><a href="#activity">Transactions</a><a href="#events">Checkpoints</a><a href="#system">System</a><button id="releaseNav">Releases</button><span id="account"></span><button id="logout">Sign out</button></nav>
 <div id="overview">
 <header class="row"><div><small>IEEE-CIS &nbsp; / &nbsp; HISTORICAL REPLAY</small><h1>Operations overview</h1></div>
 <div class="row"><span id="status" role="status">No stream</span><button class="primary" id="create">Transaction simulator</button></div></header>
@@ -276,6 +296,17 @@ dialog{color:inherit;width:min(92%,460px);padding:26px}dialog::backdrop{backgrou
 <ol id="feed" class="scroll"></ol><p id="empty">No checkpoints yet.</p></section>
 <section id="system"><h2>System health</h2><p id="checked">Checking services...</p><dl id="deps"></dl></section>
 </div></div></div>
+<dialog id="releases" aria-labelledby="releaseTitle">
+<div class="row" id="releaseHead"><div><small>READ ONLY / DATASET LEVEL</small><h2 id="releaseTitle">Model release and governance</h2></div>
+<div class="row"><select id="releaseDataset" aria-label="Release dataset"><option value="ieee_cis">IEEE-CIS</option><option value="paysim">PaySim</option></select>
+<button id="releaseRefresh">Refresh status</button><button class="close" aria-label="Close releases">&times;</button></div></div>
+<div id="releaseMain"><p id="releaseStatus" role="status"></p>
+<div id="releaseBody" hidden><div id="releaseSummary"></div>
+<div id="releaseTabs" class="row" role="group" aria-label="Release evidence">
+<button id="liveTab">Rollout history</button><button id="evalTab">Model evaluation</button><button id="demoTab">Isolated rehearsal</button></div>
+<div id="releasePanel"></div>
+<p>Release changes require the operator CLI. This view cannot approve, route, promote or roll back traffic.</p>
+</div></div></dialog>
 <dialog id="performance" aria-labelledby="perfTitle">
 <div class="row perfHead"><div><small>IEEE-CIS / OBSERVED RESULTS</small><h2 id="perfTitle">Performance monitoring</h2></div>
 <div class="row"><select id="perfRole" aria-label="Serving role"><option value="champion">Champion</option><option value="canary">Canary</option></select>
@@ -458,6 +489,126 @@ const journey=[
 const friendly=id=>journey.find(row=>row[0]===id)?.[1]||id.replaceAll('_',' ');
 const stamp=at=>at?new Date(at).toISOString().replace('T',' ').replace('Z',' UTC'):'Not recorded';
 let followScenario,selectedTrace,traceVersion=0,traceTimer,walkTimer,stageIndex=0,stages=[];
+let releaseVersion=0,releaseData=null,releaseTab='live',demoStep='amount',releaseTimer;
+const releaseText=x=>x==null?'Unavailable':String(x).replaceAll('_',' ');
+const releaseMetric=x=>x==null?'Unavailable':Number(x).toLocaleString(undefined,{maximumFractionDigits:5});
+function releaseBlock(title,description,cls=''){
+  const block=node('section','',cls);
+  block.append(node('h3',title),node('p',description));$('releasePanel').append(block);return block;
+}
+function releaseTable(block,headers,rows){
+  const wrap=node('div','','scroll'),table=node('table',''),head=table.createTHead().insertRow();
+  for(const h of headers)head.append(node('th',h));
+  const body=table.createTBody();
+  for(const row of rows)body.append(perfRow(row));
+  wrap.append(table);block.append(wrap);
+}
+function pairedEvidence(e){
+  if(e.mode==='baseline'){
+    releaseBlock(e.generation?'Baseline restored':'Baseline routing',e.generation?
+      'Rollback reason: '+releaseText(e.reason)+' / '+e.model+' / '+e.policy:
+      'No rollout generation is active for this dataset.');return;
+  }
+  const n=e.attempts-e.errors,blocked=e.guard||e.attempts<e.minimum_pairs;
+  const reason={review_capacity:'Review share exceeded '+perfRate(e.review_limit),score_shift:'Score KS exceeded the release limit',
+    latency:'Candidate latency exceeded the limit',candidate_error:'Candidate scoring failed'};
+  releaseBlock(e.guard?'Blocked / '+releaseText(e.guard):blocked?'Collecting paired evidence':'Sample guard passed',
+    (e.guard?reason[e.guard]||e.guard:blocked?'Need '+e.minimum_pairs+' healthy pairs at this stage.':'Approval and routing requirements still apply.')+
+    ' Latest guard window: up to '+e.minimum_pairs+' attempts. Summary below covers the entire generation.',blocked?'warning':'good');
+  const block=releaseBlock(e.mode.toUpperCase()+' / '+e.percent+'% configured traffic',
+    e.model+' / '+e.policy+' / '+fmt(e.attempts)+' attempts / '+fmt(e.errors)+' errors / '+fmt(e.served)+' served by candidate');
+  if(!e.candidate)return;
+  block.append(node('p',fmt(n)+' successful pairs / '+perfRate(e.agreement)+' agreement / candidate p95 '+perfUnits(e.candidate_p95_ms)+' ms / review limit '+perfRate(e.review_limit)));
+  const sides=[e.baseline,e.candidate];
+  const metric=(title,fn)=>[title,...sides.map(fn)];
+  releaseTable(block,['Paired decisions','Baseline','Candidate'],[
+    ...['APPROVE','REVIEW','DECLINE'].map(k=>metric(k,v=>fmt(v.decisions[k]||0))),
+    metric('Review share',v=>perfRate(v.review_share)),
+    metric('Score p10 / p50 / p90',v=>v.scores_p10_p50_p90.map(perfRate).join(' / ')),
+    metric('Mature labels',v=>fmt(v.mature_label_metrics?.n||0)),
+    metric('Flagged precision',v=>perfRate(v.mature_label_metrics?.precision_flagged)),
+    metric('Flagged recall',v=>perfRate(v.mature_label_metrics?.recall_flagged)),
+    metric('Known cost (units)',v=>perfUnits(v.mature_label_metrics?.cost.total_cost))]);
+  block.append(node('p','Flagged means REVIEW or DECLINE. Precision, recall and costs use only mature labelled pairs. Unknown outcomes are excluded.'));
+}
+function renderLive(d){
+  const e=d.evidence,c=d.loaded,l=d.limits;
+  const active=d.mode!=='baseline';
+  const issue=active&&!c?.matches_active?'Active configuration and loaded artifacts differ. Check the serving process.':
+    c?.approval_block||(!c?'No candidate loaded on this API instance.':'Candidate approval checks passed. This alone does not grant traffic.');
+  const state=releaseBlock('Current configuration',issue,active&&!c?.matches_active||c?.approval_block?'warning':'');
+  if(c)state.append(node('p',c.model+' / '+c.policy+' / '+releaseText(c.strategy)));
+  state.append(node('p','Shadow then '+l.steps.join('% → ')+'% traffic. Each increase requires '+l.pairs+' healthy pairs, named approval and matching artifacts. Limits: '+l.latency_ms+' ms per prediction and KS '+l.ks+'.'));
+  if(d.history.length){
+    const select=node('select','');select.setAttribute('aria-label','Deployment generation');
+    for(const h of d.history)select.add(new Option('#'+h.id+' / '+h.mode+' '+h.percent+'% / '+h.status+' / '+stamp(h.activated_at)+(h.reason?' / '+releaseText(h.reason):''),h.id));
+    select.value=e.generation;select.onchange=()=>loadReleases(select.value);
+    const b=releaseBlock('Deployment history','Latest 50 generations. Select a generation to inspect its recorded evidence.');
+    b.append(select);
+    if(e.generation!==d.current_id)b.append(node('p','Historical snapshot. The live configuration above remains unchanged.'));
+    if(e.mode!=='baseline')b.append(node('p','Paired baseline: '+e.baseline_model+' / '+e.baseline_policy));
+  }
+  pairedEvidence(e);
+}
+function renderEvaluation(v){
+  if(!v){releaseBlock('No recorded evaluation','No matching offline comparison is available for this selection.');return}
+  const w=v.window;
+  releaseBlock('Evaluation #'+v.id+' / '+(v.passed?'Passed':'Rejected'),
+    'Separate offline comparison / '+releaseMetric(w.rows)+' payments / '+releaseMetric(w.fraud)+' fraud / days '+w.first_day+' to '+w.last_day+
+    ' / '+stamp(v.recorded)+(v.matches_baseline?'':' / Historical champion differs from the loaded baseline or is unavailable.'),v.passed?'good':'warning');
+  const a=v.champion,b=v.challenger;
+  const block=releaseBlock('Champion and challenger','Champion: '+a.model_version+' / '+a.policy_version+' · Challenger: '+b.model_version+' / '+b.policy_version);
+  releaseTable(block,['Offline metric','Champion','Challenger'],[['PR-AUC','pr_auc'],['ROC-AUC','roc_auc'],['Brier','brier'],['Calibration error','ece'],
+    ['Policy cost (units)','total_cost'],['Cost per payment','cost_per_payment']].map(([title,key])=>[title,releaseMetric(a[key]),releaseMetric(b[key])]));
+  if(a.total_cost>0&&b.total_cost!=null)block.append(node('p','Challenger cost change: '+perfUnits(b.total_cost-a.total_cost)+' units ('+percent((b.total_cost-a.total_cost)/a.total_cost)+').'));
+  const gates=releaseBlock('Promotion gates','Offline evaluation uses historical outcomes. Passing an evaluation does not deploy a model.');
+  releaseTable(gates,['Gate','Result','Value','Threshold'],v.gates.map(g=>[releaseText(g.name),g.passed?'Pass':'Fail',g.value==null?'Qualitative':releaseMetric(g.value),g.threshold==null?'Match':releaseMetric(g.threshold)]));
+  for(const g of v.gates.filter(g=>!g.passed))gates.append(node('p',releaseText(g.name)+' / '+g.detail,'warning'));
+}
+function renderRehearsal(r){
+  releaseBlock('Recorded test / isolated database','These snapshots come from a disposable IEEE-CIS validation run. Selecting a step only reads saved evidence. The first test and the routing test use different policies.','warning');
+  const steps=node('div','','row');steps.id='demoSteps';
+  for(const [id,label] of Object.entries({amount:'A · Capacity block',shadow:'B1 · Shadow',canary:'B2 · Canary',rollback:'B3 · Rollback'})){
+    const b=node('button',label);b.setAttribute('aria-pressed',String(id===demoStep));b.onclick=()=>{demoStep=id;renderReleaseTab()};steps.append(b);
+  }
+  $('releasePanel').append(steps);
+  const messages={amount:'Amount-aware policy on 100 payments. The capacity guard prevented progression.',
+    shadow:'Separate approved test policy on 100 paired payments. The baseline served every response.',
+    canary:'A deliberately selected payment entered the 1% bucket. One example verifies routing, not model quality.',
+    rollback:'The operator restored baseline routing. Retrying the previously served payment preserved its original '+r.retry_role+' decision.'};
+  $('releasePanel').append(node('p',messages[demoStep]));pairedEvidence(r[demoStep]);
+}
+function renderReleaseTab(){
+  const d=releaseData;if(!d)return;
+  $('releasePanel').replaceChildren();
+  $('demoTab').hidden=!d.rehearsal;
+  if(!d.rehearsal&&releaseTab==='demo')releaseTab='live';
+  for(const id of ['live','eval','demo'])$(id+'Tab').setAttribute('aria-pressed',String(releaseTab===id));
+  if(releaseTab==='live')renderLive(d);else if(releaseTab==='eval')renderEvaluation(d.evaluation);else renderRehearsal(d.rehearsal);
+}
+async function loadReleases(generation=''){
+  const version=++releaseVersion,dataset=$('releaseDataset').value;
+  clearTimeout(releaseTimer);releaseData=null;
+  $('releaseBody').hidden=true;$('releaseStatus').textContent='Checking release records...';
+  try{
+    const d=await api('/releases/'+dataset+(generation?'?generation='+generation:''));
+    if(version!==releaseVersion)return;
+    releaseData=d;
+    $('releaseSummary').replaceChildren(node('small','LIVE CONFIGURATION / '+dataset.toUpperCase()),
+      node('b',d.mode.toUpperCase()+(d.current_id?' / Generation '+d.current_id:'')),
+      node('p','Configured baseline: '+(d.baseline||'Unavailable')+' / '+(d.policy||'Unavailable')+' / Checked '+stamp(d.checked_at)));
+    renderReleaseTab();$('releaseStatus').textContent='';$('releaseBody').hidden=false;
+    releaseTimer=setTimeout(()=>{$('releaseStatus').textContent='Snapshot over one minute old. Refresh status before relying on it.'},60000);
+  }catch(err){if(version===releaseVersion)$('releaseStatus').textContent=err.message}
+}
+for(const id of ['live','eval','demo'])$(id+'Tab').onclick=()=>{releaseTab=id;renderReleaseTab()};
+$('releaseDataset').onchange=()=>{releaseTab='live';loadReleases()};
+$('releaseRefresh').onclick=()=>loadReleases();
+$('releaseNav').onclick=()=>{
+  releaseTab='live';demoStep='amount';$('releaseDataset').value='ieee_cis';
+  $('releases').showModal();$('releases').scrollTop=0;loadReleases();
+};
+$('releases').onclose=()=>{releaseVersion++;clearTimeout(releaseTimer);releaseData=null;$('releasePanel').replaceChildren()};
 let monitoringView='performance',driftFeatures=[];
 const driftNumber=x=>x==null?'Unavailable':x.toFixed(4);
 function filterDrift(){
@@ -1318,6 +1469,7 @@ function resetView(){
 }
 function closeFeed(){source?.close();source=null}
 function lock(){
+  $('releases').close();
   clearPayment();$('payment').reset();invalidatePreview();retryAttempt=null;
   clearTimeout(healthTimer);resetView();$("recent").replaceChildren();$("setup").close();closeFeed();token++;user=job=null;retryKey=null;
   $('job').textContent='';$('error').textContent='';
