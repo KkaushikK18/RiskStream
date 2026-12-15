@@ -1167,3 +1167,24 @@ memory samples, concurrent viewers, reconnect bursts and scoring baselines.
   RiskStream snapshot), `loadtest/safety.py` (stop rule), `tests/unit/test_load_environment.py` (10 tests),
   `docs/phase_9.md`.
 - **Waiting on:** the user installs `requirements-load.txt`; then the first environment snapshot is recorded.
+
+# Phase 9.1–9.3 Environment, Locust framework and evidence collection (done)
+
+- **9.1:** Locust 2.48.0 and psutil 7.2.2 installed by the user; `pip check` clean. First snapshot: 8 logical CPUs,
+  6,020 MB RAM with 859 MB available, Docker VM 2,846 MB. Available RAM swings by hundreds of MB within minutes
+  (Windows memory compression); the start check refused one run at 378 MB, as designed.
+- **9.2:** `loadtest/` package: disposable stack (`riskstream_load_<tag>` database, run-only keys, API on port
+  8100, Redis DB 14), a separate preparation process, PaySim and IEEE-CIS request bodies, Locust scorers, and
+  `loadtest.run` for one experiment end to end. Console users are deferred to 9.7.
+- **Problem found and fixed:** the first smoke kept about 300 MB of preparation memory (Polars, PaySim history)
+  resident in the measuring process; the lowest available RAM was 267 MB. Preparation now runs in its own process
+  that exits first; the measuring process stays near 85 MB and the lowest available RAM rose to 391–445 MB.
+- **9.3:** per-second sampling of host RAM, pagefile, CPU and the API and Locust process trees, `docker stats`
+  every 5 s, the stop rule, server-side percentiles from two Prometheus scrapes, and database correctness checks.
+- **Finding:** on Windows the API's working set is trimmed under pressure (RSS 257 → 134 MB in a minute) while its
+  private bytes rose 647 → 704 MB. Reports now record both; leak analysis uses private bytes. A PaySim-only API
+  committing about 700 MB is relevant to the 768 MB container limit (checked in 9.11).
+- **Smoke results (1 req/s, 60 s, not baselines):** 5 runs, 295 requests, all 201, 0 lost, 0 duplicate, one
+  outbox event per decision, 0 safety stops, every load database dropped. PaySim client p95 82–110 ms across three
+  identical runs, around the 100 ms target; IEEE-CIS p95 68–100 ms against 250 ms.
+- **Tests:** 24 unit tests in `tests/unit/test_load_environment.py` and `test_load_monitor.py`. Ruff clean.

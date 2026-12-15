@@ -63,9 +63,9 @@ previous run). These were measured once each; Phase 9 measures their spread.
 
 | Part | Module | Status |
 |---|---|---|
-| 9.1 | Environment preparation and resource assessment | **in progress**: tooling and tests done; snapshot waits for the Locust/psutil install |
-| 9.2 | Locust framework and workload generation | planned |
-| 9.3 | Resource monitoring and evidence collection | planned |
+| 9.1 | Environment preparation and resource assessment | **done** |
+| 9.2 | Locust framework and workload generation | **done for API scoring** (PaySim, IEEE-CIS). Console users are built in 9.7, where their scenario preparation is needed |
+| 9.3 | Resource monitoring and evidence collection | **done** |
 | 9.4 | Baseline API performance benchmarking | planned |
 | 9.5 | Progressive load and capacity testing | planned |
 | 9.6 | Streaming pipeline throughput and consumer lag | planned |
@@ -116,3 +116,77 @@ It writes `reports/phase_9/9_1_environment/<UTC stamp>-assessment.json` and `.md
 the largest host processes, Docker VM size and every container's CPU and memory, the migration revision, model
 artifacts and tool versions. It exits with code 3 when less than 400 MB is available, so a measured run cannot
 start on a starved machine. Tests: `tests/unit/test_load_environment.py`.
+
+### 9.1 result
+
+Locust 2.48.0 and psutil 7.2.2 were installed; `pip check` reports no broken requirements. First snapshot,
+[20261215T125625Z-assessment](../reports/phase_9/9_1_environment/20261215T125625Z-assessment.md), with only the
+IDE and Docker running:
+
+| Item | Value |
+|---|---|
+| CPU | 8 logical, 4 physical cores |
+| RAM | 6,020 MB total, 859 MB available (85.7% used) |
+| Pagefile | 1,729 of 12,288 MB in use |
+| Docker VM | 8 CPUs, 2,846 MB; PostgreSQL 83 MB, Redis 9 MB, Redpanda 201 MB in use |
+| Largest host consumers | Windows memory compression 651 MB, the WSL VM process 345 MB, the IDE about 715 MB across its processes, Defender 226 MB |
+
+Available RAM moves by several hundred MB within minutes (859, 378, 700, 570 MB were observed in one session):
+Windows compresses and trims memory continuously. The start check refused one run at 378 MB, which is the
+rule working. Every report therefore records the available RAM at the moment measurement started.
+
+## 9.2 Locust framework and workload generation
+
+| File | Role |
+|---|---|
+| [loadtest/stack.py](../loadtest/stack.py) | Disposable environment: database `riskstream_load_<tag>` (migrated, app-role grants), run-only API keys for scorer, reader and labeler, the API on port 8100 started with the same CLI as the console launcher, Redis database 14. Refuses to drop any database not named `riskstream_load_*` |
+| [loadtest/prepare.py](../loadtest/prepare.py) | Runs in its own process and exits before measurement: environment snapshot, database, PaySim history (steps 502–669, the 168-hour window before the first test step), request bodies |
+| [loadtest/payloads.py](../loadtest/payloads.py) | PaySim test-period payments (steps 670+) with real account ids and a per-run transaction id; IEEE-CIS canonical replay rows under a per-run scenario. Written under `logs/` (dataset rows, git-ignored) |
+| [loadtest/locustfile.py](../loadtest/locustfile.py) | `PaySimScorer` and `IEEEScorer`. Constant throughput per user; offered rate = users × rate. Every body is sent once; only a 201 counts as success |
+| [loadtest/run.py](../loadtest/run.py) | One experiment end to end, then correctness queries and the report |
+
+```powershell
+venv\Scripts\python.exe -m loadtest.run --workload paysim --users 1 --rate 1 --duration 60 --label smoke
+venv\Scripts\python.exe -m loadtest.run --workload ieee   --users 5 --rate 1 --duration 300 --part 9_4_baseline --label baseline
+```
+
+**Why preparation is a separate process.** Importing the data stack and collecting PaySim history raised the
+orchestrator to about 300 MB, and that memory stayed resident during the first smoke runs (lowest available RAM
+267 MB). With preparation in its own process the measuring process stays near 85 MB, and the lowest available
+RAM in the same smoke rose to 391–445 MB.
+
+**Isolation in Stage A.** The run uses its own database, scenario and transaction ids, API keys and Redis
+database. No relay or consumer runs in 9.2–9.5, so the API's outbox rows stay in the disposable database and
+nothing is published to Redpanda. PaySim features therefore come from PostgreSQL (`postgres_fallback`, recorded
+on every prediction); the Redis path is measured separately because it needs the relay and feature consumer.
+
+## 9.3 Resource monitoring and evidence collection
+
+[loadtest/monitor.py](../loadtest/monitor.py) samples every second: available RAM, pagefile, host CPU, and the
+API and Locust processes including their child processes (the venv `python.exe` is a launcher; the interpreter
+is its child). Every fifth sample adds `docker stats` for the RiskStream containers. Each sample goes through the
+stop rule; when it trips, Locust is terminated and the report says why.
+
+Each report puts client latency (Locust) next to server latency (the difference between two scrapes of the API's
+`riskstream_http_request_duration_seconds` histogram, interpolated as Prometheus does), and checks correctness
+in the database: every 201 must be exactly one stored decision and one outbox event.
+
+**Memory measure.** On Windows the working set (RSS) is trimmed under memory pressure: the PaySim API's RSS
+fell from 257 MB to 134 MB during one minute while its private bytes (committed memory) rose from 647 MB to
+704 MB. Reports carry both; leak analysis (9.13) uses private bytes.
+
+### Smoke runs, 15 December 2026 (1 user × 1 req/s × 60 s, environment A)
+
+Four one-minute runs checked the tooling. They are not baselines: 59 requests per run cannot support a p95 or p99.
+
+| Run | Requests ok | Client p50 / p95 / p99 (ms) | Server p50 / p95 / p99 (ms) | Lost / duplicate | Lowest free RAM |
+|---|---:|---|---|---|---:|
+| [PaySim 1](../reports/phase_9/9_2_framework/20261215T130740Z-paysim-smoke/report.md) | 59 / 59 | 39 / 82 / 110 | 39 / 82 / 96 | 0 / 0 | 267 MB |
+| [IEEE-CIS 1](../reports/phase_9/9_2_framework/20261215T131024Z-ieee-smoke/report.md) | 59 / 59 | 35 / 100 / 100 | 31 / 63 / 121 | 0 / 0 | 301 MB |
+| [PaySim 2](../reports/phase_9/9_2_framework/20261215T131403Z-paysim-smoke/report.md) (lean orchestrator) | 59 / 59 | 38 / 98 / 169 | 40 / 76 / 191 | 0 / 0 | 391 MB |
+| [IEEE-CIS 2](../reports/phase_9/9_2_framework/20261215T131629Z-ieee-smoke/report.md) (lean orchestrator) | 59 / 59 | 34 / 68 / 118 | 30 / 51 / 135 | 0 / 0 | 308 MB |
+| [PaySim 3](../reports/phase_9/9_2_framework/20261215T131922Z-paysim-smoke/report.md) (private bytes) | 59 / 59 | 40 / 110 / 140 | 44 / 76 / 135 | 0 / 0 | 445 MB |
+
+Every run stored exactly one decision and one outbox event per acknowledged request. No run tripped the stop
+rule. Every disposable database was dropped afterwards. The PaySim p95 ranged from 82 to 110 ms across three
+identical runs, around the 100 ms target; 9.4 measures it with enough requests to say which side it is on.
