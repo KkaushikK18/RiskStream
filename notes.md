@@ -1155,3 +1155,15 @@ The [validation guide](docs/phase_8_5_14.md) includes browser setup and
 measurement scope. The event feed resumes from the last applied cursor.
 Reduced motion also covers pipeline connectors. Phase 9 will need repeated
 memory samples, concurrent viewers, reconnect bursts and scoring baselines.
+
+# Phase 9.1 Environment preparation and resource assessment (in progress)
+
+- **Before:** all Phase 7.5, 8 and 8.5 checks were rerun on 15 December 2026 and passed: full suite 482 passed
+  (5 need a disposable database and were covered by the validations), lifecycle 58, release 13, console 60,
+  promtool, dashboards, guide, ruff. Migration 0009 (head). No load tools installed; about 530 MB RAM free.
+- **Change:** `requirements-load.txt` and the `[load]` extra (locust 2.48, psutil 7.2; dry-run showed 17 new
+  packages and no upgrades), `configs/load.yaml` (levels, durations, stop rule, provisional SLOs, fixed
+  correctness requirements, written before any measurement), `loadtest/environment.py` (machine, Docker and
+  RiskStream snapshot), `loadtest/safety.py` (stop rule), `tests/unit/test_load_environment.py` (10 tests),
+  `docs/phase_9.md`.
+- **Waiting on:** the user installs `requirements-load.txt`; then the first environment snapshot is recorded.

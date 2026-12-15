@@ -1,0 +1,59 @@
+# Phase 9 load, capacity and failure testing. Written BEFORE the first measured run (Phase9Decisions.md).
+# Provisional SLO targets are engineering targets at a workload stated in the final report. They are not
+# results. If a target is missed we investigate, optimise and retest; a revised target keeps the original
+# value here and records the justification in docs/phase_9.md.
+
+# ------------------------------------------------------------------ safety (every measured run)
+safety:
+  sample_interval_s: 1.0
+  # Stop the run and report resource exhaustion when available RAM stays below this many MB
+  # for `low_memory_samples` consecutive samples ...
+  min_available_mb: 250
+  low_memory_samples: 5
+  # ... or when pagefile (swap) use grows by more than this many MB above its value at run start.
+  max_swap_growth_mb: 512
+  # Free RAM required before a measured run may start at all.
+  start_min_available_mb: 400
+
+# ------------------------------------------------------------------ offered load levels
+levels:
+  api_rps: {smoke: 1, baseline: 5, light: 10, moderate: 25, heavy: 50, stress: 100}
+  console_users: {single_presenter: 1, review_panel: 3, analysts: 5, moderate: 10, heavy: 20, stress: 50}
+  # Real browsers measure rendering; Locust clients supply the rest of the concurrency.
+  max_real_browsers: 3
+
+durations_s:
+  smoke: 60
+  warm_up: 120
+  baseline: 300
+  load_level: 600
+  spike: 600
+  recovery: 600
+  short_soak: 900
+  final_soak: 3600
+
+# ------------------------------------------------------------------ provisional SLO targets (p95 unless named)
+slo:
+  paysim_score_p95_ms: 100
+  ieee_score_p95_ms: 250
+  score_p99_ms: 500
+  success_rate_min: 0.99
+  lifecycle_p95_ms: 1000
+  explanation_p95_ms: 5000
+  policy_lab_p95_ms: 1000
+  performance_p95_ms: 2000
+  drift_p95_ms: 5000
+  event_to_screen_p95_ms: 2000
+  reconnect_p95_ms: 5000
+  worker_recovery_s: 30
+
+# ------------------------------------------------------------------ correctness: fixed, never revised
+correctness:
+  lost_acknowledged_transactions: 0
+  duplicate_persisted_decisions: 0
+  unauthorized_successful_operations: 0
+  cross_scenario_leakage: 0
+  premature_label_exposure: 0
+  incorrect_model_routing: 0
+  historical_decision_mutation: 0
+  clock_rewind: 0

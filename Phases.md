@@ -138,7 +138,7 @@ flowchart LR
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
 | 8.5 | Interactive RiskStream Operations Console | complete | [8.5.14 integration evidence](docs/phase_8_5_14.md) |
-| 9 | Load, scale and failure testing | planned | measured capacity, scaling, failure injection |
+| 9 | Load, scale and failure testing | **in progress** (9.1) | [plan and targets](docs/phase_9.md) |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
 
@@ -1371,7 +1371,9 @@ failure recovery and capacity across concurrent sessions.
 Replace "it was fast at low rates" with measured limits, and find out what breaks first.
 
 ### Status
-Planned.
+**In progress: 9.1 (environment preparation).** Plan, decisions, provisional targets and stop rule:
+[docs/phase_9.md](docs/phase_9.md), [configs/load.yaml](configs/load.yaml). All earlier checks passed on
+15 December 2026 before any Phase 9 code.
 
 ### Built on
 Phase 8 (the full serving setup, with two models), Phase 6 (alerts and dashboards to observe the tests), Phase 5

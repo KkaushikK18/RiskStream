@@ -1,0 +1,9 @@
+# Phase 9 load and failure testing (host only, never installed in the Docker image).
+#   python -m pip install -r requirements-load.txt
+# Checked with `pip install --dry-run` on 2026-12-15 against the project venv (Python 3.14.3):
+# every package below and its dependencies are new; no installed package is upgraded or replaced.
+#
+# Locust runs on gevent, which monkeypatches the standard library. Run Locust only in its own
+# process (`locust -f loadtest/...`); never import it into the API, the workers or pytest.
+locust>=2.48,<2.49
+psutil>=7.2,<8
