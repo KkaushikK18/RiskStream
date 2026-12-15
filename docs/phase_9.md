@@ -66,7 +66,7 @@ previous run). These were measured once each; Phase 9 measures their spread.
 | 9.1 | Environment preparation and resource assessment | **done** |
 | 9.2 | Locust framework and workload generation | **done for API scoring** (PaySim, IEEE-CIS). Console users are built in 9.7, where their scenario preparation is needed |
 | 9.3 | Resource monitoring and evidence collection | **done** |
-| 9.4 | Baseline API performance benchmarking | planned |
+| 9.4 | Baseline API performance benchmarking | **done**: both datasets meet the scoring targets at 5 req/s |
 | 9.5 | Progressive load and capacity testing | planned |
 | 9.6 | Streaming pipeline throughput and consumer lag | planned |
 | 9.7 | Console concurrency and browser performance | planned |
@@ -190,3 +190,114 @@ Four one-minute runs checked the tooling. They are not baselines: 59 requests pe
 Every run stored exactly one decision and one outbox event per acknowledged request. No run tripped the stop
 rule. Every disposable database was dropped afterwards. The PaySim p95 ranged from 82 to 110 ms across three
 identical runs, around the 100 ms target; 9.4 measures it with enough requests to say which side it is on.
+
+## 9.4 Baseline API performance (done)
+
+Plan: 5 users × 1 req/s = 5 req/s for 300 s, three runs per dataset, alternating datasets. Valid runs so far are in
+[reports/phase_9/9_4_baseline](../reports/phase_9/9_4_baseline). Runs that cannot be used are kept, not
+deleted, in `superseded_lockstep/`, `superseded_poisson_gap/` and `invalid_interference/`.
+
+### Finding 1: the first six baselines measured the load generator, not the service
+
+The first six runs used Locust's constant throughput, with all five users spawned in the same second. Each user
+keeps its phase, so the five requests arrived together once a second:
+
+| Arrival pattern (PaySim, 5 req/s) | Requests in flight when one starts | Gaps under 10 ms | Client p50 / p95 / p99 |
+|---|---|---:|---|
+| One user at 5 req/s (evenly spaced) | almost never | n/a | 37 / 77 / 200 ms |
+| Five users, constant throughput (lockstep) | 0, 1, 2, 3, 4 in equal shares | 79.8% | 94 / 240 / 340 ms |
+| Five users, exponential arrivals (independent) | 0 for 84.6% | 4.2% | 38 / 110 / 190 ms |
+
+Under lockstep arrivals the fifth request of each burst waits behind four others, which doubles p50 at an average
+load of only 5 req/s. Real payments arrive independently, so the default is now `--arrivals poisson`: each user
+keeps an absolute schedule with exponential gaps, which gives a Poisson process whose rate does not depend on
+response time. The first version waited an exponential gap after each response, which lowered the achieved rate
+to 4.55 req/s; it was replaced. Every report now records the measured arrival pattern (gaps, and how many
+requests were in flight when each one started), so a burst would be visible.
+
+### Finding 2: commits are not the bottleneck at this load
+
+A probe of the same PostgreSQL container from the host ([db-probe](../reports/phase_9/9_4_baseline/20261215T140504Z-db-probe.json)):
+
+| Operation | p50 | p95 | Commits/s |
+|---|---:|---:|---:|
+| `SELECT 1` round trip | 1.5 ms | 2.1 ms | |
+| Insert of about 4 KB + commit, 1 writer | 6.6 ms | 7.8 ms | 145 |
+| Same, 5 concurrent writers | 8.3 ms | 11.8 ms | 558 |
+| Same, 16 concurrent writers | 16.0 ms | 22.9 ms | 944 |
+
+`synchronous_commit` and `fsync` are on, so every decision waits for a WAL flush of about 7 ms. Group commit
+scales it to roughly 950 commits/s with 16 writers. Commits will matter at high load but not at 5 req/s.
+
+### Finding 3: where a PaySim request spends its time (5 req/s, evenly spaced)
+
+| Stage | p50 | p95 |
+|---|---:|---:|
+| Idempotency check (lookup) | 6.2 ms | 14.0 ms |
+| History query (PostgreSQL fallback) | 11.2 ms | 23.2 ms |
+| Feature derivation | 3.3 ms | 7.4 ms |
+| Model inference | 1.6 ms | 3.6 ms |
+| Persist (decision, features, outbox, commit) | 12.4 ms | 28.7 ms |
+
+About 30 of the 34 ms median server time is database work. The model is under 2 ms. Under the lockstep bursts
+the same stages each took about twice as long, and inference rose to 6.4 ms: the PaySim LightGBM bundle was
+trained with `n_jobs=6` and `model_loader` resets only scikit-learn's `n_jobs`, so the booster keeps 6 OpenMP
+threads per prediction. This is recorded for 9.14; nothing is changed during baselining.
+
+### Finding 4: the measurement machine must be quiet
+
+The first IEEE-CIS run with independent arrivals was stopped by the safety rule after 533 requests: pagefile use
+grew 577 MB during the run (limit 512 MB) while a web browser started (about 850 MB across its processes).
+Its p99 was 1.3 s. The run is kept in `invalid_interference/` and is not a baseline. Lost and duplicate
+decisions were still 0. Baselines resume once only the IDE and Docker are running.
+
+### Result: six valid baselines (15 December 2026)
+
+Environment A (host processes), 5 req/s offered with independent arrivals, 300 s per run, only the IDE and Docker
+running, PostgreSQL, Redis and Redpanda in Compose. Full table: [summary](../reports/phase_9/9_4_baseline/summary.md).
+
+| Run | OK / requests | Throughput | Client p50 / p95 / p99 (ms) | Server p50 / p95 / p99 (ms) | Lost / dup |
+|---|---|---:|---|---|---|
+| [PaySim r1](../reports/phase_9/9_4_baseline/20261215T142913Z-paysim-baseline-r1/report.md) | 1,428 / 1,428 | 4.78 | 38 / 87 / 210 | 39 / 87 / 216 | 0 / 0 |
+| [PaySim r2](../reports/phase_9/9_4_baseline/20261215T145021Z-paysim-baseline-r2/report.md) | 1,469 / 1,469 | 4.92 | 38 / 99 / 190 | 36 / 97 / 201 | 0 / 0 |
+| [PaySim r3](../reports/phase_9/9_4_baseline/20261215T150221Z-paysim-baseline-r3/report.md) | 1,506 / 1,506 | 5.04 | 39 / 65 / 160 | 41 / 66 / 178 | 0 / 0 |
+| [IEEE-CIS r1](../reports/phase_9/9_4_baseline/20261215T144442Z-ieee-baseline-r1/report.md) | 1,470 / 1,470 | 4.93 | 34 / 92 / 170 | 30 / 82 / 174 | 0 / 0 |
+| [IEEE-CIS r2](../reports/phase_9/9_4_baseline/20261215T145643Z-ieee-baseline-r2/report.md) | 1,490 / 1,490 | 4.99 | 34 / 86 / 150 | 30 / 81 / 158 | 0 / 0 |
+| [IEEE-CIS r3](../reports/phase_9/9_4_baseline/20261215T150839Z-ieee-baseline-r3/report.md) | 1,525 / 1,525 | 5.11 | 35 / 48 / 67 | 30 / 49 / 72 | 0 / 0 |
+
+Pooled over every successful request of the three runs (nearest rank, client side):
+
+| Dataset | Requests | p50 | p95 | p99 | Max | p95 target | p99 target | Success |
+|---|---:|---:|---:|---:|---:|---|---|---:|
+| PaySim | 4,403 | 38.5 ms | **78.8 ms** | **194.4 ms** | 1,243 ms | ≤ 100 ms **met** (every run) | ≤ 500 ms **met** | 100% |
+| IEEE-CIS | 4,485 | 34.7 ms | **68.4 ms** | **147.7 ms** | 290 ms | ≤ 250 ms **met** (every run) | ≤ 500 ms **met** | 100% |
+
+**Correctness:** 8,888 acknowledged decisions, 8,888 stored, 8,888 outbox events. 0 lost, 0 duplicate, no request
+failed, no run tripped the safety rule, and every disposable database was dropped.
+
+**Server time by stage** (median of the three runs):
+
+| PaySim stage | p50 | p95 | IEEE-CIS stage | p50 | p95 |
+|---|---:|---:|---|---:|---:|
+| idempotency check | 6.2 ms | 16.9 ms | feature transform | 0.36 ms | 0.64 ms |
+| history query | 11.3 ms | 24.8 ms | model prediction | 2.8 ms | 5.1 ms |
+| feature derivation | 3.4 ms | 7.7 ms | policy | 0.05 ms | 0.09 ms |
+| model inference | 1.7 ms | 3.7 ms | remaining ~27 ms: two database transactions (lookup; store fields, features, trace, outbox) | | |
+| persist | 12.6 ms | 29.3 ms | | | |
+
+**How to read these numbers.**
+- At 5 req/s both services meet every provisional scoring target with a wide margin. This is a light load (about
+  16% of requests overlapped another); it is the reference for 9.5, not a capacity figure.
+- The database dominates: about 30 of the 34 ms PaySim median and about 27 of the 30 ms IEEE-CIS median. The models
+  take 1.7 ms and 2.8 ms.
+- **Run-to-run spread is large in the tail.** p95 ranged 65–99 ms (PaySim) and 48–92 ms (IEEE-CIS) between identical
+  runs, p99 67–210 ms. Five-minute runs on this laptop resolve p95 to roughly ±20 ms; differences smaller than
+  that in later parts are not evidence.
+- **The first minute is slower.** Pooled first-minute p95 was 148 ms (PaySim) and 97 ms (IEEE-CIS), against 68 ms
+  and 62 ms for minutes 2–5. These runs had no warm-up; from 9.5 on, each measured level starts after the
+  2-minute warm-up in `configs/load.yaml` and the first minute is reported separately.
+- **One stall.** PaySim r3 had three requests of 0.9–1.2 s within one second at 48 s, in the run whose pagefile
+  grew 234 MB (within the 512 MB limit). No other run exceeded 583 ms. It is kept because the stop rule did not
+  trip, and it shows how this machine's memory pressure appears in the tail.
+- PaySim features came from PostgreSQL in every run (`postgres_fallback`: no relay or feature consumer in Stage A
+  API tests). The Redis feature path is measured with the streaming pipeline in 9.6.

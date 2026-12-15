@@ -71,6 +71,42 @@ def read_failures(path: Path) -> list[dict[str, Any]]:
         return [{"error": r["Error"], "occurrences": int(r["Occurrences"])} for r in csv.DictReader(f)]
 
 
+def read_request_log(path: Path) -> list[tuple[float, float, bool]]:
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        start, ms, ok = line.split(",")
+        out.append((float(start), float(ms), ok == "1"))
+    return sorted(out)
+
+
+def arrival_stats(log: list[tuple[float, float, bool]], offered_rps: float) -> dict[str, Any]:
+    """How requests actually arrived: gaps between starts, and how many were already in flight at each start.
+
+    With evenly spaced arrivals at 5 req/s and ~40 ms service, almost no request overlaps another. Bursts show up
+    as many near-zero gaps and a high in-flight count.
+    """
+    if len(log) < 2:
+        return {"requests": len(log)}
+    starts = [s for s, _, _ in log]
+    gaps = [(b - a) * 1000 for a, b in zip(starts, starts[1:], strict=False)]
+    inflight: list[int] = []
+    active: list[float] = []          # end times of requests that started earlier
+    for s, ms, _ in log:              # log is sorted by start time
+        active = [e for e in active if e > s]
+        inflight.append(len(active))
+        active.append(s + ms / 1000)
+    hist: dict[int, int] = {}
+    for n in inflight:
+        hist[min(n, 10)] = hist.get(min(n, 10), 0) + 1
+    near = sum(1 for g in gaps if g < 10)
+    return {"requests": len(log), "offered_rps": offered_rps,
+            "gap_ms": exact_quantiles(gaps), "gaps_under_10ms_share": round(near / len(gaps), 4),
+            "inflight_at_start": {str(k): v for k, v in sorted(hist.items())},
+            "overlapped_share": round(sum(1 for n in inflight if n) / len(inflight), 4)}
+
+
 def correctness(successes: int, persisted: int, distinct: int) -> dict[str, Any]:
     """Every 201 the client saw must be exactly one durable decision."""
     return {"acknowledged": successes, "persisted": persisted, "distinct_persisted": distinct,
@@ -81,10 +117,53 @@ def correctness(successes: int, persisted: int, distinct: int) -> dict[str, Any]
 
 # ----------------------------------------------------------------------------------------- live steps
 
-def scrape(route: str) -> dict[float, float]:
+def scrape(route: str) -> dict[str, Any]:
+    """Route latency buckets and PaySim scoring-stage buckets from one /metrics read."""
     r = httpx.get(f"http://127.0.0.1:{PORT}/metrics", timeout=10, trust_env=False)
     r.raise_for_status()
-    return parse_histograms(r.text, "riskstream_http_request_duration_seconds").get(route, {})
+    return {"route": parse_histograms(r.text, "riskstream_http_request_duration_seconds").get(route, {}),
+            "stages": parse_histograms(r.text, "riskstream_score_stage_seconds", label="stage")}
+
+
+def stage_quantiles(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    out = {}
+    for stage, buckets in after["stages"].items():
+        q = histogram_quantiles(bucket_delta(before["stages"].get(stage, {}), buckets))
+        if q["count"]:
+            out[stage] = q
+    return out
+
+
+def ieee_stages(stack: Stack, tag: str) -> dict[str, Any]:
+    """Per-stage durations the IEEE route recorded in each payment's trace (exact values, not buckets)."""
+    import hashlib
+
+    from loadtest.payloads import ieee_scenario
+
+    scenario = ieee_scenario(tag)
+    engine = stack.engine()
+    try:
+        with engine.connect() as c:
+            ids = c.execute(text("SELECT transaction_id FROM ieee_replay_scores WHERE scenario_id = :s"),
+                            {"s": scenario}).scalars().all()
+            # Trace subjects are event keys: sha256("<scenario>/<transaction>") (storage.repositories.ieee_replay).
+            keys = [hashlib.sha256(f"{scenario}/{t}".encode()).hexdigest() for t in ids]
+            rows = c.execute(text(
+                "SELECT s->>'stage_id', (s->>'duration_ms')::float FROM audit_events a, "
+                "jsonb_array_elements(a.details::jsonb->'stages') s WHERE a.event_type = 'ieee.score.trace.v1' "
+                "AND a.subject = ANY(:k) AND s->>'duration_ms' IS NOT NULL"), {"k": keys}).all()
+    finally:
+        engine.dispose()
+    by: dict[str, list[float]] = {}
+    for stage, ms in rows:
+        by.setdefault(stage, []).append(ms)
+    return {stage: exact_quantiles(v) for stage, v in sorted(by.items())}
+
+
+def exact_quantiles(values: list[float]) -> dict[str, Any]:
+    v = sorted(values)
+    pick = lambda q: round(v[min(len(v) - 1, max(0, math.ceil(q * len(v)) - 1))], 3)  # noqa: E731 nearest rank
+    return {"count": len(v), "p50_ms": pick(0.5), "p95_ms": pick(0.95), "p99_ms": pick(0.99), "max_ms": round(v[-1], 3)}
 
 
 def persisted(stack: Stack, workload: str, tag: str) -> dict[str, Any]:
@@ -141,6 +220,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                               "started_at": datetime.now(UTC).isoformat(), "environment_before": before,
                               "environment_at_measurement": environment.machine(),
                               "load": {"users": args.users, "rate_per_user": args.rate, "offered_rps": args.users * args.rate,
+                                       "arrivals": args.arrivals,
                                        "duration_s": args.duration, "spawn_rate": args.spawn_rate},
                               "stack": {"environment": "A: host processes", "api_port": PORT,
                                         "redis_db": "14 (empty: PaySim features from PostgreSQL)",
@@ -165,7 +245,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                           interval_s=cfg["safety"]["sample_interval_s"], on_trip=trip)
         sampler.start()
         env = dict(stack.api_env(), LOAD_BODIES=str(bodies), LOAD_API_KEY=stack.keys["scorer"],
-                   LOAD_RATE_PER_USER=str(args.rate))
+                   LOAD_RATE_PER_USER=str(args.rate), LOAD_ARRIVALS=args.arrivals,
+                   LOAD_REQUEST_LOG=str(work / "requests.csv"))
         cmd = [sys.executable, "-m", "locust", "-f", str(ROOT / "loadtest" / "locustfile.py"), "--headless",
                "-u", str(args.users), "-r", str(args.spawn_rate or args.users), "-t", f"{args.duration}s",
                "--host", f"http://127.0.0.1:{PORT}", "--csv", str(out / "locust"), "--only-summary",
@@ -182,7 +263,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         stats = read_locust_stats(out / "locust_stats.csv", wl["route"])
         report["client"] = stats
         report["failures"] = read_failures(out / "locust_failures.csv")
-        report["server"] = histogram_quantiles(bucket_delta(hist0, hist1))
+        report["server"] = histogram_quantiles(bucket_delta(hist0["route"], hist1["route"]))
+        report["server_stages"] = (stage_quantiles(hist0, hist1) if args.workload == "paysim"
+                                   else ieee_stages(stack, tag))
+        report["arrivals"] = arrival_stats(read_request_log(work / "requests.csv"), args.users * args.rate)
         report["exhausted_bodies"] = "LOAD_BODIES_EXHAUSTED" in (work / "locust.log").read_text(encoding="utf-8")
         report["resources"] = summarize_samples(sampler.samples, "api") | {
             "locust": summarize_samples(sampler.samples, "locust").get("locust"),
@@ -212,6 +296,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     return report
 
 
+def _arrivals_line(a: dict[str, Any]) -> str:
+    if "overlapped_share" not in a:
+        return ""
+    return (f"Measured: {a['overlapped_share']:.1%} of requests started while another was in flight; "
+            f"{a['gaps_under_10ms_share']:.1%} of gaps were under 10 ms.")
+
+
 def _fmt(v: Any, unit: str = "") -> str:
     return "n/a" if v is None else f"{v:,}{unit}" if isinstance(v, int) else f"{v:,.2f}{unit}"
 
@@ -227,7 +318,8 @@ def render(r: dict[str, Any]) -> str:
              f"{env['ram_total_mb']:,} MB; {env['cpu_logical']} logical CPUs. Preparation ran in a separate process "
              f"({r['stack']['prepare']['process_seconds']} s) that exited first.", "",
              f"Offered load: {ld['users']} user(s) x {ld['rate_per_user']} req/s = {ld['offered_rps']} req/s for "
-             f"{ld['duration_s']} s.", "",
+             f"{ld['duration_s']} s, {ld.get('arrivals', 'constant')} arrivals. "
+             f"{_arrivals_line(r.get('arrivals') or {})}", "",
              "| Measure | Client (Locust) | Server (API histogram) |", "|---|---:|---:|",
              f"| Requests | {_fmt(c.get('requests'))} | {_fmt(sv.get('count'))} |",
              f"| Successful | {_fmt(c.get('successes'))} ({_fmt((c.get('success_rate') or 0) * 100, '%')}) | |",
@@ -236,7 +328,17 @@ def render(r: dict[str, Any]) -> str:
              f"| p95 | {_fmt(c.get('p95_ms'), ' ms')} | {_fmt(sv.get('p95_ms'), ' ms')} |",
              f"| p99 | {_fmt(c.get('p99_ms'), ' ms')} | {_fmt(sv.get('p99_ms'), ' ms')} |",
              f"| max | {_fmt(c.get('max_ms'), ' ms')} | |", "",
-             "Server percentiles are interpolated inside the API's histogram buckets, so they are approximate.", "",
+             "Server percentiles are interpolated inside the API's histogram buckets, so they are approximate.", ""]
+    stages = r.get("server_stages") or {}
+    if stages:
+        source = ("stage histograms (bucket-interpolated)" if r["workload"] == "paysim"
+                  else "per-payment trace durations (exact)")
+        lines += [f"Server time by scoring stage, from {source}:", "",
+                  "| Stage | Count | p50 | p95 | p99 |", "|---|---:|---:|---:|---:|"]
+        lines += [f"| {k} | {v['count']:,} | {_fmt(v['p50_ms'], ' ms')} | {_fmt(v['p95_ms'], ' ms')} | "
+                  f"{_fmt(v['p99_ms'], ' ms')} |" for k, v in stages.items()]
+        lines.append("")
+    lines += [
              "| Resource | Value |", "|---|---:|",
              f"| API RSS start / end / peak | {_fmt(api.get('rss_start_mb'))} / {_fmt(api.get('rss_end_mb'))} / "
              f"{_fmt(api.get('rss_peak_mb'))} MB |",
@@ -271,6 +373,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rate", type=float, default=1.0, help="requests per second per user")
     ap.add_argument("--duration", type=int, default=60, help="seconds")
     ap.add_argument("--spawn-rate", type=float)
+    ap.add_argument("--arrivals", choices=["constant", "poisson"], default="poisson",
+                    help="poisson (default): exponential gaps, independent arrivals; constant: Locust constant "
+                         "throughput per user, which keeps users spawned together in lockstep bursts")
     ap.add_argument("--split", choices=["val", "test"], default="val", help="IEEE-CIS rows")
     ap.add_argument("--part", default="9_2_framework")
     ap.add_argument("--label", default="smoke")

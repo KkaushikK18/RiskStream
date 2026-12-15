@@ -119,3 +119,42 @@ def test_body_ids_and_database_names_are_bounded_and_safe():
     for bad in ("x", "ABC123", "abc123;drop"):
         with pytest.raises(ValueError):
             stack.database_name(bad)
+
+
+def test_exact_quantiles_use_nearest_rank():
+    q = run.exact_quantiles([float(i) for i in range(1, 101)])
+    assert (q["count"], q["p50_ms"], q["p95_ms"], q["p99_ms"], q["max_ms"]) == (100, 50.0, 95.0, 99.0, 100.0)
+    assert run.exact_quantiles([7.0])["p99_ms"] == 7.0
+
+
+def test_stage_quantiles_skip_stages_without_new_observations():
+    before = {"route": {}, "stages": {"persist": {0.01: 5.0, math.inf: 5.0}}}
+    after = {"route": {}, "stages": {"persist": {0.01: 5.0, math.inf: 5.0},
+                                     "history_query": {0.01: 10.0, math.inf: 10.0}}}
+    assert list(run.stage_quantiles(before, after)) == ["history_query"]
+
+
+def test_arrival_stats_detect_bursts_and_overlap():
+    even = [(i * 0.2, 40.0, True) for i in range(50)]                    # 5 req/s, 40 ms each: no overlap
+    e = run.arrival_stats(even, 5)
+    assert e["overlapped_share"] == 0 and e["gaps_under_10ms_share"] == 0 and e["inflight_at_start"] == {"0": 50}
+    burst = [(i + k * 0.001, 80.0, True) for i in range(10) for k in range(5)]   # 5 at once every second
+    b = run.arrival_stats(sorted(burst), 5)
+    assert b["gaps_under_10ms_share"] == pytest.approx(40 / 49, abs=1e-3)
+    assert b["inflight_at_start"] == {"0": 10, "1": 10, "2": 10, "3": 10, "4": 10}
+    assert run.arrival_stats([(0.0, 1.0, True)], 1) == {"requests": 1}
+
+
+def test_request_log_round_trip(tmp_path):
+    p = tmp_path / "requests.csv"
+    p.write_text("2.5,40.0,1\n1.0,30.5,0\n", encoding="utf-8")
+    assert run.read_request_log(p) == [(1.0, 30.5, False), (2.5, 40.0, True)]
+    assert run.read_request_log(tmp_path / "missing.csv") == []
+
+
+def test_per_minute_p95_skips_minutes_with_too_few_requests():
+    from loadtest.summarize import per_minute_p95
+
+    log = [(i * 0.5, float(i % 100), True) for i in range(240)]       # 120 per minute for two minutes
+    log += [(120.0 + i, 1.0, True) for i in range(10)]                 # a third minute with only 10 requests
+    assert len(per_minute_p95(log)) == 2 and per_minute_p95([]) == []

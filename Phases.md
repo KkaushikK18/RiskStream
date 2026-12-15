@@ -138,7 +138,7 @@ flowchart LR
 | 7.5 | Unified transaction lifecycle | **done** | [Lifecycle validation and rollout gaps](docs/phase_7_5_10.md) |
 | 8 | Safe model rollout | done | [Shadow, canary, rollback](docs/phase_8.md) |
 | 8.5 | Interactive RiskStream Operations Console | complete | [8.5.14 integration evidence](docs/phase_8_5_14.md) |
-| 9 | Load, scale and failure testing | **in progress** (9.1–9.3 of 15) | [plan and targets](docs/phase_9.md) |
+| 9 | Load, scale and failure testing | **in progress** (9.1–9.4 of 15) | [plan and targets](docs/phase_9.md) |
 | 10 | Cloud-ready Terraform, not deployed | planned, **will never be applied** (your decision, cost) | Terraform that passes `terraform validate`, cost estimate, diagram, runbook |
 | 11 | CI/CD on GitHub Actions and hardening | planned | automated checks without AWS; deploy step written but manual and disabled |
 
@@ -1371,8 +1371,8 @@ failure recovery and capacity across concurrent sessions.
 Replace "it was fast at low rates" with measured limits, and find out what breaks first.
 
 ### Status
-**In progress: 9.1–9.3 done** (environment, Locust framework, evidence collection; smoke runs passed with 0 lost
-and 0 duplicate decisions). Next: 9.4 baselines. Plan, decisions, provisional targets and stop rule:
+**In progress: 9.1–9.4 done.** At 5 req/s, PaySim p95 78.8 ms and IEEE-CIS p95 68.4 ms (pooled over three
+5-minute runs each), 0 lost and 0 duplicate decisions. Next: 9.5 progressive load. Plan, decisions, provisional targets and stop rule:
 [docs/phase_9.md](docs/phase_9.md), [configs/load.yaml](configs/load.yaml). All earlier checks passed on
 15 December 2026 before any Phase 9 code.
 

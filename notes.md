@@ -1188,3 +1188,29 @@ memory samples, concurrent viewers, reconnect bursts and scoring baselines.
   outbox event per decision, 0 safety stops, every load database dropped. PaySim client p95 82–110 ms across three
   identical runs, around the 100 ms target; IEEE-CIS p95 68–100 ms against 250 ms.
 - **Tests:** 24 unit tests in `tests/unit/test_load_environment.py` and `test_load_monitor.py`. Ruff clean.
+
+# Phase 9.4 Baseline API performance (in progress)
+
+- **Problem found (load generator):** the first six 5-minute baselines (5 users × 1 req/s) gave PaySim p50 83 ms
+  and IEEE-CIS p50 70 ms, double the 1-user smoke runs. Cause: Locust constant throughput with all users spawned
+  together keeps them in lockstep, so 5 requests arrived together each second (79.8% of gaps under 10 ms; each
+  request saw 0–4 others in flight in equal shares). Fixed: `--arrivals poisson` (default), an absolute
+  exponential schedule per user; reports now record measured arrival gaps and in-flight counts. The six runs are
+  kept in `reports/phase_9/9_4_baseline/superseded_lockstep/`. A first Poisson version that waited after the
+  response reached only 4.55 req/s and was replaced (`superseded_poisson_gap/`).
+- **Probe:** PostgreSQL insert+commit from the host 6.6 ms p50 with one writer; about 950 commits/s with 16
+  writers (`fsync` and `synchronous_commit` on). Not the limit at 5 req/s.
+- **Stage breakdown (PaySim, evenly spaced 5 req/s):** server p50 34 ms, of which about 30 ms is database
+  (idempotency lookup 6, history query 11, persist 12); model inference 1.6 ms. The IEEE route spends about 10 ms
+  in features and model; the rest of its ~30 ms is database.
+- **Observation for 9.14 (not changed):** the PaySim LightGBM booster keeps `num_threads=6` from training;
+  `model_loader` only resets scikit-learn `n_jobs`, so each prediction can start 6 OpenMP threads. Under bursts
+  inference rose from 1.6 to 6.4 ms.
+- **Problem found (machine):** a browser started during an IEEE run; pagefile grew 577 MB and the safety rule
+  stopped the run after 533 requests (p99 1.3 s; 0 lost, 0 duplicate). Kept in `invalid_interference/`.
+- **Result (done):** six valid 5-minute runs at 5 req/s with independent arrivals, machine quiet. PaySim pooled
+  p50/p95/p99 38.5/78.8/194.4 ms (4,403 requests); IEEE-CIS 34.7/68.4/147.7 ms (4,485). Both meet the provisional
+  p95 (100 / 250 ms), p99 (500 ms) and success (99%) targets in every run. 8,888 decisions acknowledged, stored
+  and in the outbox; 0 lost, 0 duplicate, 0 failures, 0 safety stops. Run-to-run p95 spread 65–99 ms and 48–92 ms.
+  First minute slower (PaySim p95 148 vs 68 ms after it), so later parts use the 2-minute warm-up. One 1.2 s
+  stall in PaySim r3 coincided with 234 MB of pagefile growth. `loadtest/summarize.py` writes the part summary.
