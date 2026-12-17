@@ -10,8 +10,15 @@ safety:
   # for `low_memory_samples` consecutive samples ...
   min_available_mb: 250
   low_memory_samples: 5
-  # ... or when pagefile (swap) use grows by more than this many MB above its value at run start.
-  max_swap_growth_mb: 512
+  # ... or when the machine is actually paging: hard page-ins (\Memory\Pages Input/sec) averaged over
+  # page_in_window_s above max_page_in_per_s (1000 pages/s = about 4 MB/s read back from disk) ...
+  max_page_in_per_s: 1000
+  page_in_window_s: 10
+  # ... or, as a backstop, when pagefile use grows by more than this many MB above its value at run start.
+  # Revised 2026-12-17 from 512 MB: pagefile use also grows when Windows parks idle memory of other processes,
+  # without any paging during the test (a 10 req/s level was stopped at 531 MB growth with page-ins near 0).
+  # Original value kept for the record: 512. See docs/phase_9.md, 9.5.
+  max_swap_growth_mb: 1536
   # Free RAM required before a measured run may start at all.
   start_min_available_mb: 400
 
@@ -31,6 +38,27 @@ durations_s:
   recovery: 600
   short_soak: 900
   final_soak: 3600
+
+# ------------------------------------------------------------------ 9.5 progressive load (written before the first 9.5 run)
+ladder:
+  levels_rps: [10, 25, 50, 100]
+  # After the last listed level, keep going x extend_factor while every level is stable, up to max_rps.
+  extend_factor: 1.5
+  max_rps: 400
+  warm_up_s: 120          # excluded from every number
+  measure_s: 600
+  # Open model: users = offered / per_user_rps, each on its own exponential schedule. 0.5 req/s per user
+  # keeps the offered rate independent of latency up to about 2 s per request.
+  per_user_rps: 0.5
+  client_timeout_s: 10
+  # A level is stable when all hold; the first unstable level is measured and the ladder stops.
+  stable:
+    min_success_rate: 0.99
+    min_throughput_ratio: 0.95   # successful req/s divided by offered req/s
+    p95_within_provisional_target: true
+  # The production per-client limit (configs/app.yaml: 200 req/s, burst 400) is a fairness policy for one API key,
+  # not service capacity. The ladder's scorer key gets this limit so capacity is measured; recorded in every report.
+  scorer_rate_limit_per_s: 10000
 
 # ------------------------------------------------------------------ provisional SLO targets (p95 unless named)
 slo:

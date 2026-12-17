@@ -39,6 +39,18 @@ def parse_histograms(text: str, metric: str, label: str = "route") -> dict[str, 
     return out
 
 
+def parse_values(text: str, names: tuple[str, ...]) -> dict[str, float]:
+    """Gauge or counter values summed over their labels, from Prometheus text format (missing = 0)."""
+    from prometheus_client.parser import text_string_to_metric_families
+
+    out = dict.fromkeys(names, 0.0)
+    for fam in text_string_to_metric_families(text):
+        for s in fam.samples:
+            if s.name in out:
+                out[s.name] += s.value
+    return out
+
+
 def bucket_delta(before: dict[float, float], after: dict[float, float]) -> dict[float, float]:
     return {le: after[le] - before.get(le, 0.0) for le in sorted(after)}
 
@@ -94,7 +106,56 @@ def summarize_samples(samples: list[dict[str, Any]], process: str) -> dict[str, 
         out["host"] = {"available_min_mb": min(avail), "available_mean_mb": round(sum(avail) / len(avail)),
                        "cpu_mean_percent": round(sum(s["cpu_percent"] for s in samples) / len(samples), 1),
                        "swap_growth_mb": round(samples[-1]["swap_used_mb"] - samples[0]["swap_used_mb"])}
+        pages = [s["page_in_per_s"] for s in samples if s.get("page_in_per_s") is not None]
+        if pages:
+            out["host"] |= {"page_in_mean_per_s": round(sum(pages) / len(pages), 1), "page_in_max_per_s": round(max(pages), 1),
+                            "seconds_paging_over_100": sum(1 for p in pages if p > 100)}
     return out
+
+
+# ----------------------------------------------------------------------------------------- paging (live)
+
+PAGE_IN_COUNTER = r"\Memory\Pages Input/sec"
+
+
+def parse_typeperf_line(line: str) -> float | None:
+    """'"12/17/2026 23:18:11.366","32.43"' -> 32.43. Header and status lines -> None."""
+    parts = [p.strip().strip('"') for p in line.strip().split(",")]
+    if len(parts) < 2:
+        return None
+    try:
+        return float(parts[1])
+    except ValueError:
+        return None
+
+
+class PageInReader(threading.Thread):
+    """Hard page-ins per second from Windows' `typeperf` (built in), one reading a second. None elsewhere."""
+
+    def __init__(self) -> None:
+        super().__init__(daemon=True, name="page-in-reader")
+        self.latest: float | None = None
+        self.proc = None
+
+    def run(self) -> None:
+        import subprocess
+        import sys
+
+        if sys.platform != "win32":
+            return
+        try:
+            self.proc = subprocess.Popen(["typeperf", PAGE_IN_COUNTER, "-si", "1"], stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, text=True)
+        except OSError:
+            return
+        for line in self.proc.stdout:
+            value = parse_typeperf_line(line)
+            if value is not None:
+                self.latest = value
+
+    def stop(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
 
 
 # ----------------------------------------------------------------------------------------- sampler (live)
@@ -112,6 +173,9 @@ class Sampler(threading.Thread):
         self.samples: list[dict[str, Any]] = []
         self.containers: list[dict[str, Any]] = []
         self._stop = threading.Event()
+        self.t0 = time.monotonic()      # sample "t" values are seconds since this instant
+        self.paging = PageInReader()
+        self.paging.start()
         for name, pid in processes.items():
             self.watch(name, pid)
         psutil.cpu_percent(None)
@@ -156,9 +220,10 @@ class Sampler(threading.Thread):
     def stop(self) -> None:
         self._stop.set()
         self.join(timeout=15)
+        self.paging.stop()
 
     def run(self) -> None:
-        t0, n = time.monotonic(), 0
+        t0, n = self.t0, 0
         while not self._stop.is_set():
             vm, sw = self.psutil.virtual_memory(), self.psutil.swap_memory()
             procs = {}
@@ -170,9 +235,9 @@ class Sampler(threading.Thread):
                     procs[name] = {"rss_mb": 0.0, "private_mb": 0.0, "cpu_percent": 0.0, "gone": True}
             sample = {"t": round(time.monotonic() - t0, 1), "available_mb": round(vm.available / MB),
                       "swap_used_mb": round(sw.used / MB), "cpu_percent": self.psutil.cpu_percent(None),
-                      "processes": procs}
+                      "page_in_per_s": self.paging.latest, "processes": procs}
             self.samples.append(sample)
-            reason = self.guard.check(sample["available_mb"], sample["swap_used_mb"])
+            reason = self.guard.check(sample["available_mb"], sample["swap_used_mb"], sample["page_in_per_s"])
             if reason and self.on_trip:
                 cb, self.on_trip = self.on_trip, None
                 cb(reason)
@@ -184,11 +249,25 @@ class Sampler(threading.Thread):
             n += 1
             self._stop.wait(max(0.0, self.interval_s - (time.monotonic() - t0 - sample["t"])))
 
-    def container_peaks(self) -> dict[str, dict[str, float]]:
-        peaks: dict[str, dict[str, float]] = {}
-        for snap in self.containers:
-            for c in snap["stats"]:
-                p = peaks.setdefault(c["name"], {"mem_peak_mb": 0.0, "cpu_peak_percent": 0.0, "mem_limit_mb": c["mem_limit_mb"]})
-                p["mem_peak_mb"] = max(p["mem_peak_mb"], c["mem_used_mb"])
-                p["cpu_peak_percent"] = max(p["cpu_peak_percent"], c["cpu_percent"])
-        return peaks
+    def window(self, start: float, end: float) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Samples and container snapshots whose `t` lies in [start, end) (seconds since t0)."""
+        return ([s for s in self.samples if start <= s["t"] < end],
+                [c for c in self.containers if start <= c["t"] < end])
+
+    def container_peaks(self, snapshots: list[dict[str, Any]] | None = None) -> dict[str, dict[str, float]]:
+        return container_summary(self.containers if snapshots is None else snapshots)
+
+
+def container_summary(snapshots: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """Peak memory and peak and mean CPU per container (CPU % is of one core, as docker stats reports it)."""
+    peaks: dict[str, dict[str, float]] = {}
+    sums: dict[str, list[float]] = {}
+    for snap in snapshots:
+        for c in snap["stats"]:
+            p = peaks.setdefault(c["name"], {"mem_peak_mb": 0.0, "cpu_peak_percent": 0.0, "mem_limit_mb": c["mem_limit_mb"]})
+            p["mem_peak_mb"] = max(p["mem_peak_mb"], c["mem_used_mb"])
+            p["cpu_peak_percent"] = max(p["cpu_peak_percent"], c["cpu_percent"])
+            sums.setdefault(c["name"], []).append(c["cpu_percent"])
+    for name, v in sums.items():
+        peaks[name]["cpu_mean_percent"] = round(sum(v) / len(v), 1)
+    return peaks

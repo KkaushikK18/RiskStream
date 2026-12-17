@@ -74,10 +74,17 @@ def read_failures(path: Path) -> list[dict[str, Any]]:
 def read_request_log(path: Path) -> list[tuple[float, float, bool]]:
     if not path.exists():
         return []
+    return [(s, ms, ok) for s, ms, ok, _ in read_request_errors(path)]
+
+
+def read_request_errors(path: Path) -> list[tuple[float, float, bool, str]]:
+    """Like read_request_log, with the error text (empty for successes). Accepts the older 3-column format."""
+    if not path.exists():
+        return []
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
-        start, ms, ok = line.split(",")
-        out.append((float(start), float(ms), ok == "1"))
+        start, ms, ok, *rest = line.split(",", 3)
+        out.append((float(start), float(ms), ok == "1", rest[0] if rest else ""))
     return sorted(out)
 
 

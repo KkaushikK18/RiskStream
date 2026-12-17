@@ -67,7 +67,7 @@ previous run). These were measured once each; Phase 9 measures their spread.
 | 9.2 | Locust framework and workload generation | **done for API scoring** (PaySim, IEEE-CIS). Console users are built in 9.7, where their scenario preparation is needed |
 | 9.3 | Resource monitoring and evidence collection | **done** |
 | 9.4 | Baseline API performance benchmarking | **done**: both datasets meet the scoring targets at 5 req/s |
-| 9.5 | Progressive load and capacity testing | planned |
+| 9.5 | Progressive load and capacity testing | **in progress**: tooling done; blocked by paging on the host |
 | 9.6 | Streaming pipeline throughput and consumer lag | planned |
 | 9.7 | Console concurrency and browser performance | planned |
 | 9.8 | Stress and spike testing | planned |
@@ -301,3 +301,62 @@ failed, no run tripped the safety rule, and every disposable database was droppe
   trip, and it shows how this machine's memory pressure appears in the tail.
 - PaySim features came from PostgreSQL in every run (`postgres_fallback`: no relay or feature consumer in Stage A
   API tests). The Redis feature path is measured with the streaming pipeline in 9.6.
+
+## 9.5 Progressive load and capacity (in progress)
+
+**Tooling:** [loadtest/ladder.py](../loadtest/ladder.py). One API process and one disposable database for the
+whole ladder; each level runs its own Locust process for 120 s warm-up (excluded from every number) plus 600 s
+measured. Only requests that start inside the measured window count. The API's histograms are scraped at the
+window's start and end, and `/metrics` is read every 5 s for requests in flight, database pool use, load
+shedding and rate limiting. Open model: users = offered ÷ 0.5 req/s, each on its own exponential schedule, so the
+offered rate does not depend on latency up to about 2 s.
+
+**Rules, written to `configs/load.yaml` before the first ladder run:** levels 10, 25, 50, 100 req/s, then ×1.5
+while stable, up to 400 req/s. A level is stable when success ≥ 99%, successful throughput ≥ 95% of offered and
+client p95 ≤ the provisional target. The first unstable level is measured in full, then the ladder stops.
+
+**Two settings that differ from production, recorded in every report:**
+- The load scorer key gets a 10,000 req/s per-key limit. The production limit (200 req/s, burst 400 per API key)
+  is a fairness rule for one client, not service capacity, and would otherwise cap the ladder at 200 req/s.
+- PaySim's test period has 68,526 rows, fewer than the ladder sends. Rows are reused in a cycle with unique ids
+  (`<id>_L<level>p<pass>`). IEEE-CIS features do not depend on the id. A reused PaySim payment also sees its
+  earlier copies in the account history, so its feature values differ from training; the work per request
+  (one history query, one model call, one commit) is the same kind.
+
+**Trial (tooling check, 15 s + 45 s per level):** PaySim at 5 and 10 req/s, all 722 requests 201, p95 55 and
+59 ms, 0 lost, 0 duplicate. Kept under `9_5_progressive/trial/`.
+
+### Finding: the stop rule fired on pagefile growth that was not paging
+
+The first full PaySim ladder was stopped during its first level (10 req/s) when pagefile use grew 531 MB (limit
+512 MB). Two things were wrong:
+
+1. **Lost evidence.** The safety stop killed Locust before it flushed its request log, so the level had 3,336
+   stored decisions but 0 logged requests. The log is now line-buffered. Correctness still held: 3,336 stored,
+   0 duplicate, every one with an outbox event.
+2. **The rule measured the wrong thing.** Pagefile use also grows when Windows moves idle memory of other
+   processes out of RAM, without reading anything back. The rule now watches hard page-ins
+   (`\Memory\Pages Input/sec` from Windows' `typeperf`): it stops a run when they average more than 1,000 pages/s
+   (about 4 MB/s) over 10 s. The pagefile-growth limit stays as a backstop, raised from 512 to 1,536 MB.
+   The original value is kept in `configs/load.yaml`. These rules were changed before any valid 9.5 data existed.
+
+The run is kept in `9_5_progressive/invalid_interference/`.
+
+### Finding: the machine pages under a 10 req/s load
+
+With the page-in rule in place, a 10 req/s trial was stopped after 45 s: page-ins averaged 1,032 pages/s over
+10 s (mean 558, peak 2,748), with 439–480 MB available. With no load the same counter reads 0–30 pages/s. The
+scoring results inside that window were still good (p95 60 ms), but the API's memory is being read back from
+disk while it works: it has about 730 MB committed and a working set of only 135–270 MB.
+
+Memory committed on the machine at that point: about 12.7 GB, against 6 GB of RAM. Large consumers not part of
+RiskStream:
+
+| Process | Committed memory | Note |
+|---|---:|---|
+| Docker's WSL VM (`vmmemWSL`) | about 2,940 MB | sized for 2.8 GB; the three containers use about 400 MB |
+| Oracle Database XE (`oracle.exe`, service `OracleServiceXE`, automatic start) | about 750 MB | not used by RiskStream |
+| IDE (several processes) | about 900 MB | needed |
+
+Measured load runs cannot continue until the machine stops paging at low load; otherwise 9.5 would measure the
+pagefile, not RiskStream.

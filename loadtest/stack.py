@@ -68,6 +68,7 @@ class Stack:
     keys: dict[str, str]
     ieee: bool
     keep: bool = False
+    scorer_rate: float | None = None      # per-key limit for the load scorer; None = the configured default
     api: subprocess.Popen | None = None
     api_log: Path | None = None
     info: dict[str, Any] = field(default_factory=dict)
@@ -75,7 +76,8 @@ class Stack:
     # ------------------------------------------------------------------ database
 
     @classmethod
-    def create(cls, tag: str, *, paysim: bool = True, ieee: bool = False, keep: bool = False) -> Stack:
+    def create(cls, tag: str, *, paysim: bool = True, ieee: bool = False, keep: bool = False,
+               scorer_rate: float | None = None) -> Stack:
         from riskstream.config import Settings
 
         s = Settings()
@@ -87,7 +89,7 @@ class Stack:
         redis = (s.redis_url.rsplit("/", 1)[0] + "/" + REDIS_DB) if s.redis_url else None
         keys = {role: secrets.token_urlsafe(32) for role in ("scorer", "reader", "labeler")}
         stack = cls(tag, name, owner.render_as_string(hide_password=False), app.render_as_string(hide_password=False),
-                    redis, keys, ieee, keep)
+                    redis, keys, ieee, keep, scorer_rate)
         t0 = time.perf_counter()
         _compose("createdb", "-U", "postgres", "-O", "riskstream_owner", name)
         try:
@@ -131,6 +133,10 @@ class Stack:
     def api_overrides(self) -> dict[str, str]:
         """Environment variables that point the API at this stack (merged over the caller's environment)."""
         entries = [{"name": f"load-{role}", "roles": [role], "sha256": hash_key(key)} for role, key in self.keys.items()]
+        if self.scorer_rate:
+            for e in entries:
+                if e["roles"] == ["scorer"]:
+                    e["rate_per_second"] = self.scorer_rate
         env = dict(DATABASE_URL=self.app_url, MIGRATION_DATABASE_URL=self.owner_url,
                    API_KEYS=json.dumps(entries), ROLLOUT_CANDIDATES="{}", INSTANCE_ID=f"load-{self.tag}",
                    API_BASE_URL=f"http://127.0.0.1:{PORT}", PYTHONIOENCODING="utf-8",
@@ -155,7 +161,8 @@ class Stack:
     def save(self, path: Path) -> None:
         """Write the stack for the measuring process. Contains run-only keys: keep under logs/ (git-ignored)."""
         self.info["api_overrides"] = self.api_overrides()
-        data = {k: getattr(self, k) for k in ("tag", "database", "owner_url", "app_url", "redis_url", "keys", "ieee", "keep")}
+        data = {k: getattr(self, k) for k in ("tag", "database", "owner_url", "app_url", "redis_url", "keys", "ieee", "keep",
+                                               "scorer_rate")}
         path.write_text(json.dumps(data | {"info": self.info}), encoding="utf-8")
 
     @classmethod

@@ -1214,3 +1214,17 @@ memory samples, concurrent viewers, reconnect bursts and scoring baselines.
   and in the outbox; 0 lost, 0 duplicate, 0 failures, 0 safety stops. Run-to-run p95 spread 65–99 ms and 48–92 ms.
   First minute slower (PaySim p95 148 vs 68 ms after it), so later parts use the 2-minute warm-up. One 1.2 s
   stall in PaySim r3 coincided with 234 MB of pagefile growth. `loadtest/summarize.py` writes the part summary.
+
+# Phase 9.5 Progressive load (in progress, blocked by host paging)
+
+- **Built:** loadtest/ladder.py (one API and database per ladder, Locust per level, 120 s warm-up excluded,
+  600 s measured, gauges every 5 s, stability rule from configs/load.yaml), body reuse with unique ids,
+  per-key limit of 10,000 req/s for the load scorer key (production 200 req/s per key is a client fairness rule).
+  Trial at 5 and 10 req/s passed (722/722, p95 55 and 59 ms, 0 lost, 0 duplicate).
+- **Problem 1:** the first full PaySim ladder stopped at 10 req/s on pagefile growth (531 MB, limit 512) and
+  the kill lost Locust's unflushed request log (3,336 stored decisions, 0 logged). Fixed: line-buffered log;
+  stop rule now uses hard page-ins (typeperf Pages Input/sec, 1,000/s averaged over 10 s); pagefile growth
+  kept as a 1,536 MB backstop (original 512 recorded). Changed before any valid 9.5 data.
+- **Problem 2 (open):** a 10 req/s trial then stopped on real paging (1,032 pages/s over 10 s, peak 2,748;
+  idle 0-30). About 12.7 GB committed on 6 GB RAM. Not RiskStream: Docker WSL VM ~2,940 MB committed for
+  ~400 MB of containers, Oracle Database XE service ~750 MB. Waiting for the user to free memory.

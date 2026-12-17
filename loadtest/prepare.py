@@ -28,11 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--keep-db", action="store_true")
     ap.add_argument("--require-free", type=float)
+    ap.add_argument("--scorer-rate", type=float, help="per-key rate limit for the load scorer key")
     args = ap.parse_args(argv)
     args.work.mkdir(parents=True, exist_ok=True)
     snap = environment.snapshot(args.require_free)
     (args.work / "environment_before.json").write_text(json.dumps(snap, indent=2), encoding="utf-8")
-    stack = Stack.create(args.tag, paysim=args.workload == "paysim", ieee=args.workload == "ieee", keep=args.keep_db)
+    stack = Stack.create(args.tag, paysim=args.workload == "paysim", ieee=args.workload == "ieee", keep=args.keep_db,
+                         scorer_rate=args.scorer_rate)
     try:
         t = time.perf_counter()
         bodies = args.work / "bodies.jsonl"

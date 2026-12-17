@@ -48,10 +48,35 @@ def test_guard_trips_only_after_consecutive_low_samples():
 
 
 def test_guard_trips_on_pagefile_growth_from_the_run_start():
-    g = SafetyGuard.from_config(CFG)
+    g = SafetyGuard(250, 5, 512)
     assert g.check(800, 2000) is None                  # baseline swap 2,000 MB
     assert g.check(800, 2512) is None                  # exactly the limit is allowed
     assert "pagefile use grew 513 MB" in g.check(800, 2513)
+    assert SafetyGuard.from_config(CFG).max_swap_growth_mb == 1536   # revised backstop (original 512)
+
+
+def test_guard_trips_on_sustained_paging_not_on_a_spike():
+    g = SafetyGuard.from_config(CFG)                   # 1,000 pages/s averaged over 10 s
+    assert g.check(800, 2000, 5_000) is None           # one spike of 5,000 then quiet: mean 500
+    for _ in range(9):
+        assert g.check(800, 2000, 0) is None
+    g = SafetyGuard.from_config(CFG)
+    for _ in range(10):
+        assert g.check(800, 2000, 900) is None         # steady 900 pages/s: below the limit
+    g = SafetyGuard.from_config(CFG)
+    reason = None
+    for _ in range(10):
+        reason = g.check(800, 2000, 1500)
+    assert reason and "paging at 1500 pages/s" in reason
+    assert SafetyGuard(250, 5, 512).check(800, 2000, 50_000) is None   # no page-in limit configured: ignored
+
+
+def test_typeperf_lines():
+    from loadtest.monitor import parse_typeperf_line
+
+    assert parse_typeperf_line('"12/17/2026 23:18:11.366","32.432783"') == 32.432783
+    assert parse_typeperf_line('"(PDH-CSV 4.0)","\\\\K\\Memory\\Pages Input/sec"') is None
+    assert parse_typeperf_line("Exiting, please wait...") is None
 
 
 def test_render_marks_a_blocked_start():
