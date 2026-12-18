@@ -170,16 +170,20 @@ def run_level(stack: Stack, wl: dict, work: Path, index: int, rate: int, offset:
             time.sleep(0.5)
         h0 = scrape(wl["route"])
         proc.wait(timeout=warm + measure + 120)
+        wall_end = time.time()
         h1 = scrape(wl["route"])
     stop["proc"] = None
     entries = read_request_errors(log_path)
-    m_start, m_end = wall0 + warm, wall0 + warm + measure
+    # A level stopped early (safety rule) is measured over the part that ran, not divided by the full window.
+    m_start = wall0 + warm
+    m_end = min(wall0 + warm + measure, max(m_start, wall_end - lc["client_timeout_s"] if stop["reason"] else wall_end))
     stats = window_stats(entries, m_start, m_end)
     samples, containers = sampler.window(mono0 + warm, mono0 + warm + measure)
     res = summarize_samples(samples, "api") | {"locust": summarize_samples(samples, "locust").get("locust"),
                                                "containers": container_summary(containers)}
     target = cfg["slo"][wl["slo"]]
     return {"index": index, "offered_rps": rate, "users": users, "body_offset": offset, "requests_logged": len(entries),
+            "measured_seconds": round(max(0.0, m_end - m_start), 1), "partial": m_end - m_start < measure - 1,
             "client": stats, "first_measured_minute": first_minute(entries, m_start),
             "warm_up_client": window_stats(entries, wall0, m_start),
             "server": histogram_quantiles(bucket_delta(h0["route"], h1["route"])),

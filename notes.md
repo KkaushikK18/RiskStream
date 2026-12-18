@@ -1228,3 +1228,16 @@ memory samples, concurrent viewers, reconnect bursts and scoring baselines.
 - **Problem 2 (open):** a 10 req/s trial then stopped on real paging (1,032 pages/s over 10 s, peak 2,748;
   idle 0-30). About 12.7 GB committed on 6 GB RAM. Not RiskStream: Docker WSL VM ~2,940 MB committed for
   ~400 MB of containers, Oracle Database XE service ~750 MB. Waiting for the user to free memory.
+
+- **Oracle XE stopped by the user.** Short page-in bursts remained (up to 11,785/s for 3 s at idle), so the
+  page-in rule became 1,000/s over 60 s or 5,000/s over 10 s (original 10 s recorded). Early-stopped levels
+  are now measured over the part that ran.
+- **PaySim ladder:** stable at 10 and 25 req/s (p95 54 and 84 ms); 50 req/s served everything (99.98%,
+  50.2 req/s) but p95 421 ms. API process at 118% of one core: the single Python process is the limit.
+  13 client-side connection errors (HTTP 0, never reached the app) to explain in 9.14. 60,973 decisions,
+  0 lost, 0 duplicate.
+- **IEEE-CIS ladder:** stable at 10 and 25 (p95 58 and 73 ms); 50 req/s stopped after 152 s by sustained
+  paging (p95 254 ms vs 250, inconclusive). 38,567 stored, 12 committed without a client ack (in flight at
+  the stop), 0 lost, 0 duplicate.
+- **Cause of the paging:** Docker VM 2,846 MB with 1,885 MB Linux file cache, of which Windows keeps ~370 MB
+  in RAM; PostgreSQL's growing files are paged back in. Proposed: .wslconfig memory cap + autoMemoryReclaim.

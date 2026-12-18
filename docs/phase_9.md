@@ -67,7 +67,7 @@ previous run). These were measured once each; Phase 9 measures their spread.
 | 9.2 | Locust framework and workload generation | **done for API scoring** (PaySim, IEEE-CIS). Console users are built in 9.7, where their scenario preparation is needed |
 | 9.3 | Resource monitoring and evidence collection | **done** |
 | 9.4 | Baseline API performance benchmarking | **done**: both datasets meet the scoring targets at 5 req/s |
-| 9.5 | Progressive load and capacity testing | **in progress**: tooling done; blocked by paging on the host |
+| 9.5 | Progressive load and capacity testing | **in progress**: PaySim done (stable to 25 req/s, knee below 50); IEEE-CIS stable to 25, 50 inconclusive (host paging) |
 | 9.6 | Streaming pipeline throughput and consumer lag | planned |
 | 9.7 | Console concurrency and browser performance | planned |
 | 9.8 | Stress and spike testing | planned |
@@ -360,3 +360,64 @@ RiskStream:
 
 Measured load runs cannot continue until the machine stops paging at low load; otherwise 9.5 would measure the
 pagefile, not RiskStream.
+
+### Stop rule revised again (before any valid ladder data)
+
+After Oracle XE was stopped (about 750 MB freed), a 10 req/s check passed with page-ins averaging 25/s. The next
+full ladder was then stopped in its first level by the 10-second page-in rule at 1,074 pages/s, while its p95
+was 55 ms and no request exceeded 131 ms. A 3-second burst of up to 11,785 pages/s was also seen with no load at
+all. Short bursts are normal on this machine; sustained paging is what distorts results. The rule now stops a run
+when page-ins average above 1,000/s over **60 s**, or above **5,000/s over 10 s**. The originals (10 s) are kept
+in `configs/load.yaml`. Both stopped runs are in `9_5_progressive/invalid_interference/`.
+
+A level stopped early is now measured over the part that ran (`measured_seconds`, `partial`), instead of dividing
+its successes by the full 600 s.
+
+### Result: PaySim ladder (17 December 2026), [report](../reports/phase_9/9_5_progressive/20261217T180840Z-paysim-ladder/report.md)
+
+| Offered | OK / requests | Throughput | Client p50 / p95 / p99 / max | Server p95 | API CPU (1 core = 100%) | PostgreSQL CPU | Max in flight / pool | Stable |
+|---:|---|---:|---|---:|---:|---:|---|---|
+| 10 req/s | 5,999 / 5,999 | 10.00 | 38 / 54 / 71 / 190 ms | 50 ms | 21% | 5% | 3 / 3 | yes |
+| 25 req/s | 14,702 / 14,703 | 24.50 | 44 / 84 / 132 / 323 ms | 75 ms | 52% | 11% | 9 / 5 | yes |
+| 50 req/s | 30,132 / 30,139 | 50.22 | 110 / **421** / 940 / 1,248 ms | 437 ms | **118%** (peak 190%) | 26% | 43 / 11 | **no** (p95) |
+
+- **Highest stable level 25 req/s; first unstable 50 req/s.** At 50 req/s every request was still served
+  (99.98% success, throughput 50.2 req/s, no load shedding, pool at most 11 of 16), but p95 rose fivefold to
+  421 ms against the 100 ms target. Per minute, p95 stayed between 317 and 528 ms (one minute 995 ms): a steady
+  queue, not a collapse.
+- **The limit is the API process's CPU.** It averaged 118% of one core at 50 req/s, from 52% at 25 req/s. One
+  Python process does most of its work holding the interpreter lock, so it cannot use more than about one core
+  for that work. PostgreSQL used 26% of a core and the database pool never filled. Capacity for this process is
+  therefore a little under 50 req/s for PaySim with PostgreSQL features.
+- **13 connection errors (`HTTP 0`)** across the 25 and 50 req/s levels, each 3–40 ms long. None of them reached
+  the application (no stored decision without a 201). They are client-side connection failures, to be explained
+  in 9.14 before they are called a server error.
+- **Correctness:** 60,973 acknowledged, 60,973 stored, 60,973 outbox events. 0 lost, 0 duplicate.
+
+### Result: IEEE-CIS ladder (17 December 2026), [report](../reports/phase_9/9_5_progressive/20261217T184820Z-ieee-ladder/report.md)
+
+| Offered | OK / requests | Throughput | Client p50 / p95 / p99 / max | Server p95 | API CPU | PostgreSQL CPU | Max in flight / pool | Stable |
+|---:|---|---:|---|---:|---:|---:|---|---|
+| 10 req/s | 5,935 / 5,935 | 9.89 | 35 / 58 / 78 / 212 ms | 57 ms | 16% | 6% | 2 / 1 | yes |
+| 25 req/s | 15,083 / 15,083 | 25.14 | 37 / 73 / 118 / 584 ms | 70 ms | 40% | 12% | 6 / 4 | yes |
+| 50 req/s, **152 s only** | 7,580 / 7,580 | 49.83 | 61 / **254** / 394 / 597 ms | 219 ms | 89% | 29% | 19 / 8 | no (p95 by 4 ms), **not conclusive** |
+
+- **Highest stable level 25 req/s.** The 50 req/s level was stopped by the safety rule 152 s into its measured
+  window (page-ins 1,026/s over 60 s; available RAM fell to 188 MB). Its p95 of 254 ms is 4 ms above the 250 ms
+  target, measured while the machine paged, so 50 req/s is neither shown stable nor shown unstable.
+- IEEE-CIS costs less API CPU per request than PaySim (89% against 118% of a core at 50 req/s) because it has no
+  history query and no feature derivation in Python. Model prediction p50/p95 over all 38,567 requests: 3.3 / 9.0 ms;
+  feature transform 0.4 / 0.7 ms.
+- **Correctness:** 38,555 acknowledged, 38,567 stored. The 12 extra were in flight when the safety stop ended the
+  load generator: committed by the API, never acknowledged to the client. 0 lost, 0 duplicate.
+
+### Finding: the Docker VM's file cache is what pages
+
+During the IEEE ladder the database grew by about 10 KB per payment (fields, features, trace, outbox). Inside
+the Docker VM (2,846 MB) the Linux file cache held 1,885 MB, while Windows kept only about 370 MB of the VM in
+RAM. As PostgreSQL touches its files, the VM's cached pages are read back from the Windows pagefile, which is the
+sustained paging that stopped the run. Neither the API (about 750 MB committed, flat across levels) nor Locust
+(under 80 MB) grew.
+
+The fix is outside the project: cap the VM and let it return its cache to Windows (`.wslconfig`). Waiting for
+the user's approval before changing it.

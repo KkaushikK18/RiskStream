@@ -11,9 +11,15 @@ safety:
   min_available_mb: 250
   low_memory_samples: 5
   # ... or when the machine is actually paging: hard page-ins (\Memory\Pages Input/sec) averaged over
-  # page_in_window_s above max_page_in_per_s (1000 pages/s = about 4 MB/s read back from disk) ...
+  # page_in_window_s above max_page_in_per_s (1000 pages/s = about 4 MB/s read back from disk), sustained ...
   max_page_in_per_s: 1000
-  page_in_window_s: 10
+  # Revised 2026-12-17 from 10 s: two trips at 1,032 and 1,074 pages/s over 10 s came from short bursts during
+  # which p95 stayed 50-55 ms and no request exceeded 131 ms; an idle machine showed a 3 s burst of 11,785/s.
+  # Original value kept for the record: 10. See docs/phase_9.md, 9.5.
+  page_in_window_s: 60
+  # ... or a severe burst: more than burst_page_in_per_s averaged over burst_window_s (20 MB/s for 10 s).
+  burst_page_in_per_s: 5000
+  burst_window_s: 10
   # ... or, as a backstop, when pagefile use grows by more than this many MB above its value at run start.
   # Revised 2026-12-17 from 512 MB: pagefile use also grows when Windows parks idle memory of other processes,
   # without any paging during the test (a 10 req/s level was stopped at 531 MB growth with page-ins near 0).

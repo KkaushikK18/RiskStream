@@ -55,20 +55,23 @@ def test_guard_trips_on_pagefile_growth_from_the_run_start():
     assert SafetyGuard.from_config(CFG).max_swap_growth_mb == 1536   # revised backstop (original 512)
 
 
-def test_guard_trips_on_sustained_paging_not_on_a_spike():
-    g = SafetyGuard.from_config(CFG)                   # 1,000 pages/s averaged over 10 s
-    assert g.check(800, 2000, 5_000) is None           # one spike of 5,000 then quiet: mean 500
-    for _ in range(9):
-        assert g.check(800, 2000, 0) is None
+def test_guard_ignores_the_observed_short_bursts():
+    g = SafetyGuard.from_config(CFG)                   # sustained 1,000/s over 60 s; burst 5,000/s over 10 s
+    trace = [0] * 30 + [2_748, 1_500, 1_200, 1_000, 900, 800, 700, 500, 400, 300] + [20] * 30   # the 1,074/10 s trip
+    assert all(g.check(800, 2000, p) is None for p in trace)
+    idle = [0] * 20 + [1_088, 4_501, 11_785, 10_660, 680] + [0] * 20                       # idle burst after Oracle stop
     g = SafetyGuard.from_config(CFG)
-    for _ in range(10):
-        assert g.check(800, 2000, 900) is None         # steady 900 pages/s: below the limit
+    assert all(g.check(800, 2000, p) is None for p in idle)          # 10 s mean 2,871 < 5,000
+
+
+def test_guard_trips_on_sustained_paging_and_on_severe_bursts():
     g = SafetyGuard.from_config(CFG)
-    reason = None
-    for _ in range(10):
-        reason = g.check(800, 2000, 1500)
-    assert reason and "paging at 1500 pages/s" in reason
-    assert SafetyGuard(250, 5, 512).check(800, 2000, 50_000) is None   # no page-in limit configured: ignored
+    reasons = [g.check(800, 2000, 1_200) for _ in range(60)]
+    assert reasons[58] is None and "paging at 1200 pages/s averaged over 60 s" in reasons[59]
+    g = SafetyGuard.from_config(CFG)
+    reasons = [g.check(800, 2000, 6_000) for _ in range(10)]
+    assert reasons[8] is None and "paging burst of 6000 pages/s" in reasons[9]
+    assert SafetyGuard(250, 5, 512).check(800, 2000, 50_000) is None   # no page-in limits configured: ignored
 
 
 def test_typeperf_lines():
