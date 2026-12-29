@@ -74,3 +74,12 @@ def test_first_minute_uses_the_measured_window_start():
     log = [(float(s), float(s), True, "") for s in range(0, 120)]
     q = ladder.first_minute(log, 30.0)
     assert q["count"] == 60 and q["p50_ms"] == 59.0 and not math.isnan(q["max_ms"])
+
+
+def test_partial_window_cannot_establish_capacity():
+    levels = [{"offered_rps": 10, "partial": False, "stability": {"stable": True}},
+              {"offered_rps": 25, "partial": True, "stability": {"stable": True}},
+              {"offered_rps": 50, "partial": True, "stability": {"stable": False}}]
+    assert ladder.capacity(levels) == (10, None)
+    levels[2]["partial"] = False
+    assert ladder.capacity(levels) == (10, 50)

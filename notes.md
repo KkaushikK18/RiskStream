@@ -1241,3 +1241,12 @@ memory samples, concurrent viewers, reconnect bursts and scoring baselines.
   the stop), 0 lost, 0 duplicate.
 - **Cause of the paging:** Docker VM 2,846 MB with 1,885 MB Linux file cache, of which Windows keeps ~370 MB
   in RAM; PostgreSQL's growing files are paged back in. Proposed: .wslconfig memory cap + autoMemoryReclaim.
+
+# Phase 9.6 Streaming pipeline throughput and consumer lag
+
+[Runbook and limitations](docs/phase_9_6.md) and [evidence](reports/phase_9/9_6_streaming/summary.md).
+Five completed one-minute experiments matched 4,200 IDs through downstream
+delivery. One PaySim experiment hit the paging guard. The repeat passed.
+The 10-second IEEE-CIS startup hold produced 107 events of peak lag and
+the first zero after that peak at 19.16 seconds. Phase 9.7 is next.
+The 9.5 ladder now excludes partial windows from both capacity boundaries.

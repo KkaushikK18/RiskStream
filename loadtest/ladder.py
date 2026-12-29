@@ -109,6 +109,13 @@ def stability(stats: dict[str, Any], offered: float, target_p95: float, rules: d
     return {"stable": all(checks.values()), "checks": checks}
 
 
+def capacity(levels):
+    """Only completed windows can establish a passing or failing rate."""
+    full = [lv for lv in levels if not lv.get("partial")]
+    return (max((lv["offered_rps"] for lv in full if lv["stability"]["stable"]), default=None),
+            next((lv["offered_rps"] for lv in full if not lv["stability"]["stable"]), None))
+
+
 def gauge_window(points: list[tuple[float, dict[str, float]]], start: float, end: float) -> dict[str, Any]:
     """Max of gauges and increase of counters over the points whose time lies in [start, end]."""
     inside = [v for t, v in points if start <= t <= end]
@@ -252,7 +259,7 @@ def ladder(args: argparse.Namespace) -> dict[str, Any]:
             print(f"  -> ok {c['successes']}/{c['requests']} throughput {c['throughput_rps']} p50 {c.get('p50_ms')} "
                   f"p95 {c.get('p95_ms')} p99 {c.get('p99_ms')} stable {level['stability']}", flush=True)
             (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
-            if stop["reason"] or not level["stability"]["stable"]:
+            if stop["reason"] or level["partial"] or not level["stability"]["stable"]:
                 break
         watcher.stop()
         sampler.stop()
@@ -267,9 +274,7 @@ def ladder(args: argparse.Namespace) -> dict[str, Any]:
         report["api_log_errors"] = sum(1 for line in (work / "api.log").read_text(encoding="utf-8", errors="replace").splitlines()
                                        if " ERROR " in line or "Traceback" in line)
     report["stopped_by_safety"] = stop["reason"]
-    stable = [lv["offered_rps"] for lv in report["levels"] if lv["stability"]["stable"]]
-    report["highest_stable_rps"] = max(stable) if stable else None
-    report["first_unstable"] = next((lv["offered_rps"] for lv in report["levels"] if not lv["stability"]["stable"]), None)
+    report["highest_stable_rps"], report["first_unstable"] = capacity(report["levels"])
     report["environment_after"] = environment.machine()
     report["finished_at"] = datetime.now(UTC).isoformat()
     (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
@@ -304,7 +309,7 @@ def render(r: dict[str, Any]) -> str:
             f"{_f(s.get('p50_ms'))} / {_f(s.get('p95_ms'))} / {_f(s.get('p99_ms'))} | "
             f"{_f(res.get('api', {}).get('cpu_mean_percent'))}% | {_f(pg.get('cpu_mean_percent'))}% | "
             f"{_f(g.get('inflight_max'), 0)} | {_f(g.get('db_pool_checked_out_max'), 0)} | "
-            f"{'yes' if lv['stability']['stable'] else 'NO ' + str([k for k, ok in lv['stability']['checks'].items() if not ok])} |")
+            f"{'partial' if lv.get('partial') else 'yes' if lv['stability']['stable'] else 'NO ' + str([k for k, ok in lv['stability']['checks'].items() if not ok])} |")
     lines += ["", "CPU percentages are of one core (the API is one Python process; 100% means one core is busy).", ""]
     errs = {lv["offered_rps"]: lv["client"]["errors"] for lv in r["levels"] if lv["client"]["errors"]}
     lines.append(f"Errors in measured windows: {errs or 'none'}.")

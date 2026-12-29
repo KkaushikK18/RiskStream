@@ -22,9 +22,11 @@ with the environment snapshot they were measured on. They are not cloud or produ
 
 ## Stop rule
 
-A measured run stops and reports resource exhaustion when available RAM stays below 250 MB for 5 consecutive
-1-second samples, or when pagefile use grows more than 512 MB above its value at the start of the run. A run may
-not start with less than 400 MB available. Implementation: [loadtest/safety.py](../loadtest/safety.py).
+The current configuration requires 400 MB available before starting. Stop below 250 MB
+for five consecutive samples, above 1,000 hard page-ins/s averaged over 60 seconds,
+above 5,000/s over 10 seconds or above 1,536 MB of pagefile growth. The original
+512 MB threshold and revisions are documented under 9.5. See
+[load.yaml](../configs/load.yaml) and [safety.py](../loadtest/safety.py).
 
 ## Provisional targets
 
@@ -68,7 +70,7 @@ previous run). These were measured once each; Phase 9 measures their spread.
 | 9.3 | Resource monitoring and evidence collection | **done** |
 | 9.4 | Baseline API performance benchmarking | **done**: both datasets meet the scoring targets at 5 req/s |
 | 9.5 | Progressive load and capacity testing | **in progress**: PaySim done (stable to 25 req/s, knee below 50); IEEE-CIS stable to 25, 50 inconclusive (host paging) |
-| 9.6 | Streaming pipeline throughput and consumer lag | planned |
+| 9.6 | Streaming pipeline throughput and consumer lag | [Single-worker experiments complete](phase_9_6.md), sustained capacity unverified |
 | 9.7 | Console concurrency and browser performance | planned |
 | 9.8 | Stress and spike testing | planned |
 | 9.9 | Infrastructure failure injection and recovery | planned |
@@ -421,3 +423,10 @@ sustained paging that stopped the run. Neither the API (about 750 MB committed, 
 
 The fix is outside the project: cap the VM and let it return its cache to Windows (`.wslconfig`). Waiting for
 the user's approval before changing it.
+
+## 9.6 Streaming throughput and lag
+
+The [streaming experiments](phase_9_6.md) cover both datasets, ID-level
+delivery reconciliation, measured consumer lag and a delayed worker start.
+See the [comparison table](../reports/phase_9/9_6_streaming/summary.md).
+Longer sustained capacity and failure tests remain separate.

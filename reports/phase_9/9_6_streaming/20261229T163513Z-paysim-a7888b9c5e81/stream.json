@@ -1,0 +1,1554 @@
+{
+  "dataset": "paysim",
+  "rate": 25,
+  "seconds": 60,
+  "hold": 0,
+  "drain": 90,
+  "complete": true,
+  "tag": "a7888b9c5e81",
+  "start": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.3",
+    "cpu_logical": 8,
+    "cpu_physical": 4,
+    "cpu_percent_1s": 27.2,
+    "ram_total_mb": 6020,
+    "ram_available_mb": 653,
+    "ram_used_percent": 89.2,
+    "swap_total_mb": 13824,
+    "swap_used_mb": 1262,
+    "disk_free_gb": 218.9
+  },
+  "ready_mb": 657,
+  "partitions": 6,
+  "sink": "Redis feature application",
+  "samples": [
+    {
+      "t": 0.11,
+      "sent": 3,
+      "completed": 0,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 1.16,
+      "sent": 30,
+      "completed": 16,
+      "pending": 5,
+      "oldest_s": 0.163,
+      "score": [
+        1,
+        2,
+        2,
+        1,
+        4,
+        2
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 2.23,
+      "sent": 56,
+      "completed": 50,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        2,
+        1,
+        3,
+        2,
+        2,
+        1
+      ],
+      "sink": [
+        1,
+        1,
+        1,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "t": 3.29,
+      "sent": 83,
+      "completed": 77,
+      "pending": 2,
+      "oldest_s": 0.085,
+      "score": [
+        1,
+        4,
+        2,
+        0,
+        1,
+        1
+      ],
+      "sink": [
+        0,
+        4,
+        1,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 4.35,
+      "sent": 109,
+      "completed": 101,
+      "pending": 5,
+      "oldest_s": 0.19,
+      "score": [
+        0,
+        1,
+        2,
+        2,
+        3,
+        2
+      ],
+      "sink": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 5.41,
+      "sent": 136,
+      "completed": 133,
+      "pending": 1,
+      "oldest_s": 0.037,
+      "score": [
+        2,
+        2,
+        2,
+        2,
+        1,
+        0
+      ],
+      "sink": [
+        3,
+        3,
+        3,
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "t": 6.52,
+      "sent": 163,
+      "completed": 157,
+      "pending": 5,
+      "oldest_s": 0.181,
+      "score": [
+        2,
+        2,
+        4,
+        0,
+        0,
+        2
+      ],
+      "sink": [
+        3,
+        1,
+        3,
+        3,
+        0,
+        1
+      ]
+    },
+    {
+      "t": 7.66,
+      "sent": 192,
+      "completed": 187,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        2,
+        5,
+        1,
+        4,
+        1,
+        2
+      ],
+      "sink": [
+        2,
+        3,
+        2,
+        5,
+        3,
+        2
+      ]
+    },
+    {
+      "t": 8.79,
+      "sent": 220,
+      "completed": 206,
+      "pending": 1,
+      "oldest_s": 0.08,
+      "score": [
+        5,
+        1,
+        6,
+        4,
+        5,
+        3
+      ],
+      "sink": [
+        3,
+        0,
+        5,
+        3,
+        2,
+        2
+      ]
+    },
+    {
+      "t": 9.85,
+      "sent": 247,
+      "completed": 232,
+      "pending": 5,
+      "oldest_s": 0.161,
+      "score": [
+        6,
+        4,
+        5,
+        4,
+        7,
+        3
+      ],
+      "sink": [
+        4,
+        2,
+        3,
+        4,
+        7,
+        1
+      ]
+    },
+    {
+      "t": 10.91,
+      "sent": 273,
+      "completed": 266,
+      "pending": 1,
+      "oldest_s": 0.02,
+      "score": [
+        6,
+        7,
+        2,
+        3,
+        3,
+        6
+      ],
+      "sink": [
+        6,
+        7,
+        4,
+        2,
+        4,
+        4
+      ]
+    },
+    {
+      "t": 11.98,
+      "sent": 300,
+      "completed": 294,
+      "pending": 3,
+      "oldest_s": 0.124,
+      "score": [
+        2,
+        8,
+        5,
+        3,
+        2,
+        5
+      ],
+      "sink": [
+        2,
+        10,
+        4,
+        4,
+        1,
+        7
+      ]
+    },
+    {
+      "t": 13.04,
+      "sent": 326,
+      "completed": 321,
+      "pending": 4,
+      "oldest_s": 0.148,
+      "score": [
+        3,
+        5,
+        3,
+        4,
+        4,
+        5
+      ],
+      "sink": [
+        2,
+        3,
+        3,
+        4,
+        4,
+        4
+      ]
+    },
+    {
+      "t": 14.14,
+      "sent": 354,
+      "completed": 352,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        6,
+        3,
+        5,
+        2,
+        2,
+        6
+      ],
+      "sink": [
+        6,
+        3,
+        5,
+        3,
+        2,
+        6
+      ]
+    },
+    {
+      "t": 15.2,
+      "sent": 381,
+      "completed": 377,
+      "pending": 2,
+      "oldest_s": 0.065,
+      "score": [
+        4,
+        3,
+        4,
+        7,
+        1,
+        8
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 16.27,
+      "sent": 407,
+      "completed": 401,
+      "pending": 4,
+      "oldest_s": 0.177,
+      "score": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 17.36,
+      "sent": 434,
+      "completed": 430,
+      "pending": 1,
+      "oldest_s": 0.061,
+      "score": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        1
+      ],
+      "sink": [
+        1,
+        0,
+        1,
+        1,
+        0,
+        2
+      ]
+    },
+    {
+      "t": 18.46,
+      "sent": 462,
+      "completed": 451,
+      "pending": 1,
+      "oldest_s": 0.026,
+      "score": [
+        1,
+        3,
+        2,
+        5,
+        2,
+        0
+      ],
+      "sink": [
+        1,
+        0,
+        0,
+        3,
+        1,
+        0
+      ]
+    },
+    {
+      "t": 19.54,
+      "sent": 489,
+      "completed": 474,
+      "pending": 4,
+      "oldest_s": 0.187,
+      "score": [
+        4,
+        3,
+        0,
+        3,
+        5,
+        2
+      ],
+      "sink": [
+        2,
+        1,
+        1,
+        2,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 20.6,
+      "sent": 515,
+      "completed": 505,
+      "pending": 1,
+      "oldest_s": 0.02,
+      "score": [
+        4,
+        3,
+        3,
+        2,
+        4,
+        2
+      ],
+      "sink": [
+        2,
+        2,
+        2,
+        2,
+        3,
+        2
+      ]
+    },
+    {
+      "t": 21.65,
+      "sent": 542,
+      "completed": 531,
+      "pending": 4,
+      "oldest_s": 0.149,
+      "score": [
+        2,
+        5,
+        5,
+        2,
+        1,
+        2
+      ],
+      "sink": [
+        0,
+        2,
+        4,
+        1,
+        3,
+        3
+      ]
+    },
+    {
+      "t": 22.71,
+      "sent": 568,
+      "completed": 563,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        5,
+        1,
+        6,
+        3,
+        0,
+        3
+      ],
+      "sink": [
+        4,
+        0,
+        6,
+        1,
+        0,
+        3
+      ]
+    },
+    {
+      "t": 23.77,
+      "sent": 595,
+      "completed": 590,
+      "pending": 3,
+      "oldest_s": 0.127,
+      "score": [
+        2,
+        2,
+        4,
+        3,
+        3,
+        0
+      ],
+      "sink": [
+        1,
+        2,
+        4,
+        2,
+        3,
+        1
+      ]
+    },
+    {
+      "t": 24.84,
+      "sent": 622,
+      "completed": 619,
+      "pending": 1,
+      "oldest_s": 0.019,
+      "score": [
+        4,
+        3,
+        2,
+        4,
+        1,
+        0
+      ],
+      "sink": [
+        2,
+        3,
+        2,
+        4,
+        3,
+        1
+      ]
+    },
+    {
+      "t": 25.9,
+      "sent": 648,
+      "completed": 644,
+      "pending": 3,
+      "oldest_s": 0.09,
+      "score": [
+        3,
+        1,
+        3,
+        2,
+        3,
+        4
+      ],
+      "sink": [
+        3,
+        0,
+        4,
+        3,
+        3,
+        5
+      ]
+    },
+    {
+      "t": 26.95,
+      "sent": 674,
+      "completed": 668,
+      "pending": 5,
+      "oldest_s": 0.184,
+      "score": [
+        2,
+        5,
+        3,
+        1,
+        3,
+        3
+      ],
+      "sink": [
+        1,
+        4,
+        3,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "t": 28.04,
+      "sent": 701,
+      "completed": 697,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        2,
+        4,
+        3,
+        4,
+        4,
+        1
+      ],
+      "sink": [
+        2,
+        4,
+        3,
+        3,
+        4,
+        1
+      ]
+    },
+    {
+      "t": 29.1,
+      "sent": 728,
+      "completed": 720,
+      "pending": 3,
+      "oldest_s": 0.117,
+      "score": [
+        4,
+        8,
+        2,
+        5,
+        2,
+        2
+      ],
+      "sink": [
+        2,
+        8,
+        3,
+        3,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 30.15,
+      "sent": 754,
+      "completed": 747,
+      "pending": 6,
+      "oldest_s": 0.205,
+      "score": [
+        3,
+        3,
+        4,
+        5,
+        3,
+        6
+      ],
+      "sink": [
+        2,
+        3,
+        5,
+        3,
+        3,
+        4
+      ]
+    },
+    {
+      "t": 31.23,
+      "sent": 781,
+      "completed": 778,
+      "pending": 2,
+      "oldest_s": 0.055,
+      "score": [
+        6,
+        4,
+        2,
+        1,
+        5,
+        4
+      ],
+      "sink": [
+        6,
+        5,
+        2,
+        1,
+        4,
+        5
+      ]
+    },
+    {
+      "t": 32.31,
+      "sent": 808,
+      "completed": 802,
+      "pending": 4,
+      "oldest_s": 0.178,
+      "score": [
+        1,
+        4,
+        6,
+        5,
+        6,
+        2
+      ],
+      "sink": [
+        2,
+        3,
+        6,
+        6,
+        6,
+        1
+      ]
+    },
+    {
+      "t": 33.37,
+      "sent": 834,
+      "completed": 833,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        3,
+        7,
+        4,
+        7,
+        3,
+        2
+      ],
+      "sink": [
+        3,
+        6,
+        4,
+        8,
+        3,
+        3
+      ]
+    },
+    {
+      "t": 34.45,
+      "sent": 862,
+      "completed": 856,
+      "pending": 4,
+      "oldest_s": 0.158,
+      "score": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 35.57,
+      "sent": 890,
+      "completed": 886,
+      "pending": 2,
+      "oldest_s": 0.078,
+      "score": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        1
+      ],
+      "sink": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 36.62,
+      "sent": 916,
+      "completed": 909,
+      "pending": 5,
+      "oldest_s": 0.211,
+      "score": [
+        2,
+        1,
+        1,
+        0,
+        2,
+        0
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 37.71,
+      "sent": 943,
+      "completed": 938,
+      "pending": 2,
+      "oldest_s": 0.107,
+      "score": [
+        1,
+        2,
+        0,
+        0,
+        3,
+        1
+      ],
+      "sink": [
+        1,
+        2,
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 38.83,
+      "sent": 971,
+      "completed": 967,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        1,
+        1,
+        2,
+        3,
+        5,
+        0
+      ],
+      "sink": [
+        1,
+        1,
+        2,
+        2,
+        5,
+        0
+      ]
+    },
+    {
+      "t": 39.94,
+      "sent": 999,
+      "completed": 986,
+      "pending": 5,
+      "oldest_s": 0.216,
+      "score": [
+        4,
+        3,
+        4,
+        2,
+        2,
+        2
+      ],
+      "sink": [
+        0,
+        1,
+        2,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 41.02,
+      "sent": 1026,
+      "completed": 1013,
+      "pending": 2,
+      "oldest_s": 0.085,
+      "score": [
+        4,
+        2,
+        5,
+        3,
+        3,
+        5
+      ],
+      "sink": [
+        4,
+        2,
+        3,
+        1,
+        3,
+        4
+      ]
+    },
+    {
+      "t": 42.08,
+      "sent": 1052,
+      "completed": 1040,
+      "pending": 6,
+      "oldest_s": 0.199,
+      "score": [
+        2,
+        5,
+        8,
+        4,
+        3,
+        1
+      ],
+      "sink": [
+        2,
+        4,
+        5,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "t": 43.16,
+      "sent": 1080,
+      "completed": 1071,
+      "pending": 1,
+      "oldest_s": 0.041,
+      "score": [
+        4,
+        2,
+        5,
+        4,
+        1,
+        6
+      ],
+      "sink": [
+        2,
+        2,
+        5,
+        2,
+        2,
+        4
+      ]
+    },
+    {
+      "t": 44.22,
+      "sent": 1106,
+      "completed": 1095,
+      "pending": 4,
+      "oldest_s": 0.14,
+      "score": [
+        1,
+        4,
+        4,
+        3,
+        7,
+        5
+      ],
+      "sink": [
+        1,
+        2,
+        5,
+        2,
+        4,
+        4
+      ]
+    },
+    {
+      "t": 45.28,
+      "sent": 1132,
+      "completed": 1129,
+      "pending": 1,
+      "oldest_s": 0.026,
+      "score": [
+        3,
+        5,
+        3,
+        3,
+        6,
+        4
+      ],
+      "sink": [
+        3,
+        6,
+        3,
+        2,
+        9,
+        5
+      ]
+    },
+    {
+      "t": 46.34,
+      "sent": 1159,
+      "completed": 1154,
+      "pending": 4,
+      "oldest_s": 0.126,
+      "score": [
+        5,
+        1,
+        3,
+        2,
+        6,
+        5
+      ],
+      "sink": [
+        5,
+        1,
+        3,
+        3,
+        4,
+        3
+      ]
+    },
+    {
+      "t": 47.4,
+      "sent": 1186,
+      "completed": 1183,
+      "pending": 1,
+      "oldest_s": 0.031,
+      "score": [
+        4,
+        3,
+        1,
+        6,
+        5,
+        3
+      ],
+      "sink": [
+        3,
+        3,
+        2,
+        6,
+        5,
+        4
+      ]
+    },
+    {
+      "t": 48.46,
+      "sent": 1212,
+      "completed": 1205,
+      "pending": 2,
+      "oldest_s": 0.077,
+      "score": [
+        2,
+        3,
+        4,
+        5,
+        4,
+        5
+      ],
+      "sink": [
+        4,
+        5,
+        1,
+        4,
+        4,
+        4
+      ]
+    },
+    {
+      "t": 49.53,
+      "sent": 1239,
+      "completed": 1230,
+      "pending": 3,
+      "oldest_s": 0.154,
+      "score": [
+        3,
+        4,
+        5,
+        4,
+        10,
+        1
+      ],
+      "sink": [
+        3,
+        2,
+        6,
+        5,
+        7,
+        2
+      ]
+    },
+    {
+      "t": 50.65,
+      "sent": 1266,
+      "completed": 1259,
+      "pending": 1,
+      "oldest_s": 0.025,
+      "score": [
+        9,
+        6,
+        4,
+        4,
+        4,
+        3
+      ],
+      "sink": [
+        0,
+        0,
+        1,
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "t": 51.72,
+      "sent": 1293,
+      "completed": 1283,
+      "pending": 2,
+      "oldest_s": 0.07,
+      "score": [
+        1,
+        3,
+        0,
+        2,
+        2,
+        2
+      ],
+      "sink": [
+        0,
+        1,
+        2,
+        0,
+        0,
+        3
+      ]
+    },
+    {
+      "t": 52.8,
+      "sent": 1320,
+      "completed": 1304,
+      "pending": 3,
+      "oldest_s": 0.154,
+      "score": [
+        2,
+        3,
+        3,
+        2,
+        5,
+        1
+      ],
+      "sink": [
+        1,
+        1,
+        0,
+        2,
+        0,
+        2
+      ]
+    },
+    {
+      "t": 53.86,
+      "sent": 1347,
+      "completed": 1335,
+      "pending": 2,
+      "oldest_s": 0.061,
+      "score": [
+        2,
+        2,
+        0,
+        3,
+        4,
+        4
+      ],
+      "sink": [
+        0,
+        2,
+        0,
+        0,
+        1,
+        4
+      ]
+    },
+    {
+      "t": 54.91,
+      "sent": 1373,
+      "completed": 1363,
+      "pending": 4,
+      "oldest_s": 0.141,
+      "score": [
+        5,
+        0,
+        2,
+        1,
+        3,
+        2
+      ],
+      "sink": [
+        1,
+        0,
+        2,
+        1,
+        1,
+        2
+      ]
+    },
+    {
+      "t": 55.97,
+      "sent": 1400,
+      "completed": 1395,
+      "pending": 1,
+      "oldest_s": 0.025,
+      "score": [
+        0,
+        4,
+        2,
+        1,
+        2,
+        1
+      ],
+      "sink": [
+        0,
+        0,
+        2,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "t": 57.03,
+      "sent": 1426,
+      "completed": 1421,
+      "pending": 3,
+      "oldest_s": 0.108,
+      "score": [
+        3,
+        3,
+        4,
+        0,
+        0,
+        2
+      ],
+      "sink": [
+        1,
+        5,
+        3,
+        1,
+        0,
+        2
+      ]
+    },
+    {
+      "t": 58.1,
+      "sent": 1453,
+      "completed": 1444,
+      "pending": 4,
+      "oldest_s": 0.208,
+      "score": [
+        3,
+        4,
+        1,
+        2,
+        1,
+        1
+      ],
+      "sink": [
+        1,
+        2,
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 59.23,
+      "sent": 1481,
+      "completed": 1474,
+      "pending": 1,
+      "oldest_s": 0.077,
+      "score": [
+        4,
+        2,
+        2,
+        3,
+        4,
+        1
+      ],
+      "sink": [
+        4,
+        2,
+        2,
+        1,
+        3,
+        1
+      ]
+    },
+    {
+      "t": 60.28,
+      "sent": 1500,
+      "completed": 1496,
+      "pending": 4,
+      "oldest_s": 0.169,
+      "score": [
+        0,
+        2,
+        2,
+        6,
+        2,
+        4
+      ],
+      "sink": [
+        0,
+        1,
+        3,
+        6,
+        0,
+        3
+      ]
+    },
+    {
+      "t": 61.33,
+      "sent": 1500,
+      "completed": 1500,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "t": 61.83,
+      "sent": 1500,
+      "completed": 1500,
+      "pending": 0,
+      "oldest_s": 0.0,
+      "score": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "sink": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "counts": [
+    {
+      "applied": 1500
+    },
+    {
+      "applied": 1500
+    }
+  ],
+  "api_stages": {
+    "idempotency_check": {
+      "count": 1500,
+      "p50_ms": 6.09,
+      "p95_ms": 7.96,
+      "p99_ms": 13.77
+    },
+    "history_query": {
+      "count": 1500,
+      "p50_ms": 8.9,
+      "p95_ms": 14.61,
+      "p99_ms": 23.08
+    },
+    "feature_derivation": {
+      "count": 1500,
+      "p50_ms": 3.31,
+      "p95_ms": 7.24,
+      "p99_ms": 7.94
+    },
+    "model_inference": {
+      "count": 1500,
+      "p50_ms": 1.7,
+      "p95_ms": 3.66,
+      "p99_ms": 3.95
+    },
+    "persist": {
+      "count": 1500,
+      "p50_ms": 11.99,
+      "p95_ms": 24.2,
+      "p99_ms": 29.32
+    }
+  },
+  "checks": {
+    "broker": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    },
+    "api_created": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    },
+    "stored": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    },
+    "outbox": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    },
+    "published": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    },
+    "downstream": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    },
+    "event_identity": {
+      "missing": 0,
+      "unexpected": 0,
+      "duplicates": 0,
+      "count": 1500,
+      "ok": true
+    }
+  },
+  "latency_ms": {
+    "broker_callback": {
+      "p50": 17.57,
+      "p95": 19.82,
+      "p99": 28.16
+    },
+    "worker_http": {
+      "p50": 35.21,
+      "p95": 53.56,
+      "p99": 70.61
+    },
+    "end_to_end": {
+      "p50": 272.78,
+      "p95": 576.83,
+      "p99": 658.79
+    }
+  },
+  "peak": {
+    "score": 30,
+    "sink": 28,
+    "pending": 6,
+    "oldest_s": 0.216
+  },
+  "completed_in_window": 1489,
+  "send_span_s": 59.96,
+  "drain_s": 0.336,
+  "throughput": 24.861,
+  "resources": {
+    "samples": 56,
+    "api": {
+      "rss_peak_mb": 285.1,
+      "rss_start_mb": 259.8,
+      "rss_end_mb": 254.6,
+      "private_peak_mb": 709.6,
+      "private_start_mb": 650.9,
+      "private_end_mb": 708.9,
+      "cpu_mean_percent": 47.9,
+      "cpu_peak_percent": 71.2
+    },
+    "host": {
+      "available_min_mb": 562,
+      "available_mean_mb": 673,
+      "cpu_mean_percent": 44.2,
+      "swap_growth_mb": -45,
+      "page_in_mean_per_s": 1287.5,
+      "page_in_max_per_s": 19166.4,
+      "seconds_paging_over_100": 43
+    },
+    "driver": {
+      "rss_peak_mb": 439.3,
+      "rss_start_mb": 413.6,
+      "rss_end_mb": 386.1,
+      "private_peak_mb": 850.4,
+      "private_start_mb": 819.0,
+      "private_end_mb": 848.1,
+      "cpu_mean_percent": 41.3,
+      "cpu_peak_percent": 194.0
+    }
+  },
+  "containers": {
+    "riskstream-postgres-1": {
+      "mem_peak_mb": 153.0,
+      "cpu_peak_percent": 20.21,
+      "mem_limit_mb": 768.0,
+      "cpu_mean_percent": 10.0
+    },
+    "riskstream-redis-1": {
+      "mem_peak_mb": 11.2,
+      "cpu_peak_percent": 11.19,
+      "mem_limit_mb": 768.0,
+      "cpu_mean_percent": 3.4
+    },
+    "riskstream-redpanda-1": {
+      "mem_peak_mb": 206.6,
+      "cpu_peak_percent": 28.05,
+      "mem_limit_mb": 768.0,
+      "cpu_mean_percent": 11.1
+    }
+  }
+}
