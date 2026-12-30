@@ -106,3 +106,10 @@ reports/phase_9/9_9_recovery/**/*.xml
 !reports/phase_9/9_9_recovery/20261230T054204Z-37edb3ca6e/recovery.json
 !reports/phase_9/9_9_recovery/riskstream_validation_62346e037f4c4f6286acc5aa5afe1c87/browser.json
 !reports/phase_9/9_9_recovery/riskstream_validation_62346e037f4c4f6286acc5aa5afe1c87/rehearsal.json
+
+# Phase 9.10 isolated matched measurements
+!reports/phase_9/9_10_rollout/20261230T110334Z-21a977c6d9/summary.json
+!reports/phase_9/9_10_rollout/20261230T110412Z-19b4e738d7/summary.json
+!reports/phase_9/9_10_rollout/20261230T110707Z-b22c782db0/summary.json
+!reports/phase_9/9_10_rollout/20261230T110733Z-a12fc6891b/summary.json
+!reports/phase_9/9_10_rollout/20261230T110828Z-0f8e01aa96/summary.json

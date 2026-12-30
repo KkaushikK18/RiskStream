@@ -74,7 +74,7 @@ previous run). These were measured once each; Phase 9 measures their spread.
 | 9.7 | Console concurrency and browser performance | [measured](phase_9_7.md) through 50 attempted viewers and three guided cycles. Full admission and route targets through 10, overload above 16 streams |
 | 9.8 | Stress and spike testing | [Diagnostic completed](phase_9_8.md). Full 10-minute spike and recovery blocked by paging |
 | 9.9 | Infrastructure failure injection and recovery | [Verified in isolation](phase_9_9.md). Worker recovered in 20.653 and 20.605 s after session timeout tuning |
-| 9.10 | Model serving and rollout overhead | planned |
+| 9.10 | Model serving and rollout overhead | [Measured](phase_9_10.md) in five isolated runs. Real challenger shadow only, temporary policy for canary testing |
 | 9.11 | Containerized deployment benchmarking | planned |
 | 9.12 | Horizontal scaling experiments | planned |
 | 9.13 | Soak testing and memory leak investigation | planned |

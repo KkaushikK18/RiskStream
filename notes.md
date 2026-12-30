@@ -1262,3 +1262,7 @@ The 9.5 ladder now excludes partial windows from both capacity boundaries.
 ## Phase 9.9 Infrastructure failure injection and recovery
 
 [Evidence and reproduction](docs/phase_9_9.md). Worker restart initially took 30.140 s. Lowered the shared consumer session timeout to 20 s. Two replacement-process runs drained eight records in 20.653 and 20.605 s. In each, 13 committed payments matched 13 events applied once after relay replay. Edge recovered 60 missing checkpoints in 1.354 s. Next is Phase 9.10.
+
+## Phase 9.10 Model serving and rollout overhead
+
+[Matched IEEE-CIS measurements](docs/phase_9_10.md). The actual challenger remained shadow-only. Full policy canary routing added 9.33 and 11.62 ms at the paired median. Automatic rollback preserved previous canary results. All 2,804 creations reconciled. Next is Phase 9.11.
