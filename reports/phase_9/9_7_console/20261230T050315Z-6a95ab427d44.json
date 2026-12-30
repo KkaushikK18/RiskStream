@@ -1,0 +1,510 @@
+{
+  "feed_only": false,
+  "tag": "6a95ab427d44",
+  "levels": [
+    {
+      "users": 1,
+      "rounds": [
+        {
+          "admitted": 1,
+          "rejected": {},
+          "elapsed_ms": [
+            526.09
+          ],
+          "p95_ms": 526.09,
+          "kind": "live"
+        },
+        {
+          "admitted": 1,
+          "rejected": {},
+          "elapsed_ms": [
+            86.82
+          ],
+          "p95_ms": 86.82,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": true
+        }
+      ],
+      "routes": {
+        "lifecycle": {
+          "clients": 1,
+          "status": {
+            "200": 1
+          },
+          "elapsed_ms": [
+            74.41
+          ],
+          "burst_s": 0.075,
+          "p95_ms": 74.41,
+          "target_ms": 1000,
+          "met": true
+        },
+        "explanation": {
+          "clients": 1,
+          "status": {
+            "200": 1
+          },
+          "elapsed_ms": [
+            2703.07
+          ],
+          "burst_s": 2.703,
+          "p95_ms": 2703.07,
+          "target_ms": 5000,
+          "met": true
+        },
+        "policy_lab": {
+          "clients": 1,
+          "status": {
+            "200": 1
+          },
+          "elapsed_ms": [
+            114.64
+          ],
+          "burst_s": 0.115,
+          "p95_ms": 114.64,
+          "target_ms": 1000,
+          "met": true
+        },
+        "performance": {
+          "clients": 1,
+          "status": {
+            "200": 1
+          },
+          "elapsed_ms": [
+            117.8
+          ],
+          "burst_s": 0.118,
+          "p95_ms": 117.8,
+          "target_ms": 2000,
+          "met": true
+        },
+        "drift": {
+          "clients": 1,
+          "status": {
+            "200": 1
+          },
+          "elapsed_ms": [
+            1317.61
+          ],
+          "burst_s": 1.318,
+          "p95_ms": 1317.61,
+          "target_ms": 5000,
+          "met": true
+        }
+      },
+      "all_admitted": true
+    },
+    {
+      "users": 3,
+      "rounds": [
+        {
+          "admitted": 3,
+          "rejected": {},
+          "elapsed_ms": [
+            504.66,
+            521.34,
+            518.88
+          ],
+          "p95_ms": 521.34,
+          "kind": "live"
+        },
+        {
+          "admitted": 3,
+          "rejected": {},
+          "elapsed_ms": [
+            96.65,
+            98.82,
+            101.1
+          ],
+          "p95_ms": 101.1,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": true
+        }
+      ],
+      "routes": {
+        "lifecycle": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            92.92,
+            88.22,
+            72.01
+          ],
+          "burst_s": 0.093,
+          "p95_ms": 92.92,
+          "target_ms": 1000,
+          "met": true
+        },
+        "explanation": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            458.05,
+            1246.55,
+            898.76
+          ],
+          "burst_s": 1.248,
+          "p95_ms": 1246.55,
+          "target_ms": 5000,
+          "met": true
+        },
+        "policy_lab": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            134.62,
+            132.11,
+            134.5
+          ],
+          "burst_s": 0.136,
+          "p95_ms": 134.62,
+          "target_ms": 1000,
+          "met": true
+        },
+        "performance": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            175.1,
+            182.25,
+            175.55
+          ],
+          "burst_s": 0.183,
+          "p95_ms": 182.25,
+          "target_ms": 2000,
+          "met": true
+        },
+        "drift": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            4278.87,
+            4374.45,
+            4408.29
+          ],
+          "burst_s": 4.41,
+          "p95_ms": 4408.29,
+          "target_ms": 5000,
+          "met": true
+        }
+      },
+      "all_admitted": true
+    },
+    {
+      "users": 5,
+      "rounds": [
+        {
+          "admitted": 5,
+          "rejected": {},
+          "elapsed_ms": [
+            518.17,
+            522.34,
+            526.5,
+            536.29,
+            533.37
+          ],
+          "p95_ms": 536.29,
+          "kind": "live"
+        },
+        {
+          "admitted": 5,
+          "rejected": {},
+          "elapsed_ms": [
+            95.53,
+            97.71,
+            99.84,
+            102.08,
+            104.34
+          ],
+          "p95_ms": 104.34,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": true
+        }
+      ],
+      "routes": {
+        "lifecycle": {
+          "clients": 5,
+          "status": {
+            "200": 5
+          },
+          "elapsed_ms": [
+            108.53,
+            114.72,
+            116.82,
+            105.7,
+            112.11
+          ],
+          "burst_s": 0.119,
+          "p95_ms": 116.82,
+          "target_ms": 1000,
+          "met": true
+        },
+        "explanation": {
+          "clients": 5,
+          "status": {
+            "200": 5
+          },
+          "elapsed_ms": [
+            839.48,
+            389.33,
+            1969.59,
+            1611.96,
+            1194.86
+          ],
+          "burst_s": 1.971,
+          "p95_ms": 1969.59,
+          "target_ms": 5000,
+          "met": true
+        },
+        "policy_lab": {
+          "clients": 5,
+          "status": {
+            "200": 5
+          },
+          "elapsed_ms": [
+            149.02,
+            295.85,
+            176.98,
+            301.02,
+            304.5
+          ],
+          "burst_s": 0.308,
+          "p95_ms": 304.5,
+          "target_ms": 1000,
+          "met": true
+        },
+        "performance": {
+          "clients": 5,
+          "status": {
+            "200": 5
+          },
+          "elapsed_ms": [
+            327.07,
+            323.38,
+            312.04,
+            333.14,
+            325.78
+          ],
+          "burst_s": 0.336,
+          "p95_ms": 333.14,
+          "target_ms": 2000,
+          "met": true
+        },
+        "drift": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            3991.44,
+            4005.4,
+            4039.77
+          ],
+          "burst_s": 4.041,
+          "p95_ms": 4039.77,
+          "target_ms": 5000,
+          "met": true
+        }
+      },
+      "all_admitted": true
+    },
+    {
+      "users": 10,
+      "rounds": [
+        {
+          "admitted": 10,
+          "rejected": {},
+          "elapsed_ms": [
+            511.25,
+            488.37,
+            517.62,
+            514.57,
+            523.44,
+            531.26,
+            534.15,
+            528.63,
+            536.55,
+            526.15
+          ],
+          "p95_ms": 536.55,
+          "kind": "live"
+        },
+        {
+          "admitted": 10,
+          "rejected": {},
+          "elapsed_ms": [
+            174.81,
+            177.57,
+            180.04,
+            182.46,
+            185.22,
+            188.54,
+            191.07,
+            193.64,
+            196.08,
+            198.52
+          ],
+          "p95_ms": 198.52,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": true
+        }
+      ],
+      "routes": {
+        "lifecycle": {
+          "clients": 10,
+          "status": {
+            "200": 10
+          },
+          "elapsed_ms": [
+            257.0,
+            219.5,
+            197.55,
+            193.62,
+            211.03,
+            253.25,
+            253.35,
+            231.26,
+            254.44,
+            229.28
+          ],
+          "burst_s": 0.264,
+          "p95_ms": 257.0,
+          "target_ms": 1000,
+          "met": true
+        },
+        "explanation": {
+          "clients": 5,
+          "status": {
+            "200": 5
+          },
+          "elapsed_ms": [
+            1499.95,
+            1153.81,
+            806.33,
+            1863.87,
+            428.4
+          ],
+          "burst_s": 1.868,
+          "p95_ms": 1863.87,
+          "target_ms": 5000,
+          "met": true
+        },
+        "policy_lab": {
+          "clients": 10,
+          "status": {
+            "200": 10
+          },
+          "elapsed_ms": [
+            341.42,
+            295.29,
+            284.86,
+            414.17,
+            227.88,
+            381.4,
+            386.83,
+            415.82,
+            412.59,
+            260.62
+          ],
+          "burst_s": 0.421,
+          "p95_ms": 415.82,
+          "target_ms": 1000,
+          "met": true
+        },
+        "performance": {
+          "clients": 10,
+          "status": {
+            "200": 10
+          },
+          "elapsed_ms": [
+            628.64,
+            644.6,
+            646.74,
+            665.63,
+            598.9,
+            661.78,
+            670.17,
+            610.18,
+            620.56,
+            623.13
+          ],
+          "burst_s": 0.675,
+          "p95_ms": 670.17,
+          "target_ms": 2000,
+          "met": true
+        },
+        "drift": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            3792.59,
+            3924.93,
+            3992.98
+          ],
+          "burst_s": 3.994,
+          "p95_ms": 3992.98,
+          "target_ms": 5000,
+          "met": true
+        }
+      },
+      "all_admitted": true
+    }
+  ],
+  "requested": [
+    1,
+    3,
+    5,
+    10
+  ],
+  "browser_requested": false,
+  "complete": true,
+  "unchanged": true,
+  "resources": {
+    "samples": 41,
+    "api": {
+      "rss_peak_mb": 499.3,
+      "rss_start_mb": 294.7,
+      "rss_end_mb": 420.9,
+      "private_peak_mb": 989.4,
+      "private_start_mb": 677.9,
+      "private_end_mb": 903.6,
+      "cpu_mean_percent": 52.4,
+      "cpu_peak_percent": 114.3
+    },
+    "host": {
+      "available_min_mb": 575,
+      "available_mean_mb": 709,
+      "cpu_mean_percent": 31.9,
+      "swap_growth_mb": 105,
+      "page_in_mean_per_s": 570.9,
+      "page_in_max_per_s": 8215.8,
+      "seconds_paging_over_100": 20
+    },
+    "client": {
+      "rss_peak_mb": 71.7,
+      "rss_start_mb": 52.2,
+      "rss_end_mb": 63.9,
+      "private_peak_mb": 56.1,
+      "private_start_mb": 36.4,
+      "private_end_mb": 49.0,
+      "cpu_mean_percent": 12.1,
+      "cpu_peak_percent": 189.6
+    }
+  }
+}

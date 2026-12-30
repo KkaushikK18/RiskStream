@@ -1,0 +1,113 @@
+{
+  "feed_only": false,
+  "tag": "6a95ab427d44",
+  "levels": [],
+  "requested": [],
+  "browser_requested": true,
+  "complete": true,
+  "browser": {
+    "chromium": "161.0.8219.4",
+    "before": {
+      "heap_bytes": 1970532,
+      "nodes": 3712
+    },
+    "cycles": [
+      {
+        "event_to_screen_ms": 293.66,
+        "steps_ms": {
+          "trace": 316,
+          "explanation": 2804,
+          "policy_lab": 241,
+          "case": 25,
+          "clock": 34,
+          "performance": 203,
+          "drift": 1842,
+          "evaluation": 112,
+          "capacity": 19,
+          "rollback": 23,
+          "summary": 27
+        },
+        "after": {
+          "heap_bytes": 3353912,
+          "nodes": 9245
+        }
+      },
+      {
+        "event_to_screen_ms": 239.56,
+        "steps_ms": {
+          "trace": 144,
+          "explanation": 470,
+          "policy_lab": 173,
+          "case": 24,
+          "clock": 29,
+          "performance": 201,
+          "drift": 1825,
+          "evaluation": 120,
+          "capacity": 22,
+          "rollback": 22,
+          "summary": 17
+        },
+        "after": {
+          "heap_bytes": 3436860,
+          "nodes": 9245
+        }
+      },
+      {
+        "event_to_screen_ms": 281.22,
+        "steps_ms": {
+          "trace": 147,
+          "explanation": 711,
+          "policy_lab": 263,
+          "case": 39,
+          "clock": 42,
+          "performance": 188,
+          "drift": 1922,
+          "evaluation": 113,
+          "capacity": 19,
+          "rollback": 27,
+          "summary": 22
+        },
+        "after": {
+          "heap_bytes": 3475044,
+          "nodes": 9245
+        }
+      }
+    ],
+    "event_to_screen_p95_ms": 293.66,
+    "target_ms": 2000,
+    "met": true
+  },
+  "unchanged": true,
+  "resources": {
+    "samples": 20,
+    "api": {
+      "rss_peak_mb": 390.8,
+      "rss_start_mb": 242.4,
+      "rss_end_mb": 360.2,
+      "private_peak_mb": 855.0,
+      "private_start_mb": 568.8,
+      "private_end_mb": 822.9,
+      "cpu_mean_percent": 33.0,
+      "cpu_peak_percent": 90.0
+    },
+    "host": {
+      "available_min_mb": 595,
+      "available_mean_mb": 676,
+      "cpu_mean_percent": 32.8,
+      "swap_growth_mb": 75,
+      "page_in_mean_per_s": 462.8,
+      "page_in_max_per_s": 2214.7,
+      "seconds_paging_over_100": 14
+    },
+    "client": {
+      "rss_peak_mb": 538.0,
+      "rss_start_mb": 356.6,
+      "rss_end_mb": 397.6,
+      "private_peak_mb": 360.5,
+      "private_start_mb": 238.2,
+      "private_end_mb": 263.1,
+      "cpu_mean_percent": 51.2,
+      "cpu_peak_percent": 174.9
+    }
+  }
+}

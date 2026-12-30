@@ -1372,7 +1372,7 @@ Replace "it was fast at low rates" with measured limits, and find out what break
 
 ### Status
 **In progress: 9.1–9.4 done.** At 5 req/s, PaySim p95 78.8 ms and IEEE-CIS p95 68.4 ms (pooled over three
-5-minute runs each), 0 lost and 0 duplicate decisions. The [9.6 streaming validation](docs/phase_9_6.md) covered one-minute runs. Plan, decisions, provisional targets and stop rule:
+5-minute runs each), 0 lost and 0 duplicate decisions. [9.6 streaming validation](docs/phase_9_6.md) covered one-minute runs. [9.7 console measurements](docs/phase_9_7.md) confirmed two successful bursts through 10 viewers and a 16-stream limit. Next is 9.8 stress and spike testing. Plan, decisions, provisional targets and stop rule:
 [docs/phase_9.md](docs/phase_9.md), [configs/load.yaml](configs/load.yaml). All earlier checks passed on
 15 December 2026 before any Phase 9 code.
 

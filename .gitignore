@@ -87,3 +87,11 @@ reports/phase_8_5_6/**/*.xml
 reports/phase_8_5_7/**/*.xml
 !reports/phase_8_5_14/riskstream_validation_*/browser.json
 !reports/phase_9/9_6_streaming/*/stream.json
+
+# Phase 9.7 reviewed console measurements
+!reports/phase_9/9_7_console/20261230T045834Z-6a95ab427d44.json
+!reports/phase_9/9_7_console/20261230T050004Z-6a95ab427d44.json
+!reports/phase_9/9_7_console/20261230T050114Z-6a95ab427d44.json
+!reports/phase_9/9_7_console/20261230T050154Z-6a95ab427d44.json
+!reports/phase_9/9_7_console/20261230T050232Z-6a95ab427d44.json
+!reports/phase_9/9_7_console/20261230T050315Z-6a95ab427d44.json

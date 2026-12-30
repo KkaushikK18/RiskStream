@@ -1250,3 +1250,7 @@ delivery. One PaySim experiment hit the paging guard. The repeat passed.
 The 10-second IEEE-CIS startup hold produced 107 events of peak lag and
 the first zero after that peak at 19.16 seconds. Phase 9.7 is next.
 The 9.5 ladder now excludes partial windows from both capacity boundaries.
+
+## Phase 9.7 Console concurrency and browser performance
+
+[Results and reproduction](docs/phase_9_7.md). Two bursts through 10 viewers met the route targets. 16 streams admitted at 20 and 50. Three guided cycles with two additional viewers measured 294 ms event-to-screen p95. Next is 9.8 stress and spike testing.

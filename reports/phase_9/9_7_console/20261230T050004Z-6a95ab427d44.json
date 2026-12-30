@@ -1,0 +1,167 @@
+{
+  "feed_only": true,
+  "tag": "6a95ab427d44",
+  "levels": [
+    {
+      "users": 20,
+      "rounds": [
+        {
+          "admitted": 16,
+          "rejected": {
+            "503": 4
+          },
+          "elapsed_ms": [
+            438.78,
+            441.22,
+            503.62,
+            531.62,
+            544.27,
+            506.39,
+            534.65,
+            497.94,
+            559.19,
+            494.79,
+            539.65,
+            546.6,
+            542.02,
+            549.28,
+            500.73,
+            537.03
+          ],
+          "p95_ms": 559.19,
+          "kind": "live"
+        },
+        {
+          "admitted": 16,
+          "rejected": {
+            "503": 4
+          },
+          "elapsed_ms": [
+            233.67,
+            236.42,
+            239.14,
+            241.93,
+            244.51,
+            247.02,
+            249.45,
+            251.89,
+            254.82,
+            257.35,
+            259.8,
+            262.35,
+            264.84,
+            267.32,
+            269.72,
+            272.18
+          ],
+          "p95_ms": 272.18,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": false
+        }
+      ],
+      "routes": {},
+      "all_admitted": false
+    },
+    {
+      "users": 50,
+      "rounds": [
+        {
+          "admitted": 16,
+          "rejected": {
+            "503": 34
+          },
+          "elapsed_ms": [
+            491.07,
+            514.46,
+            497.79,
+            508.03,
+            504.43,
+            501.14,
+            554.79,
+            537.16,
+            494.5,
+            539.89,
+            552.33,
+            511.38,
+            546.39,
+            549.29,
+            528.93,
+            543.32
+          ],
+          "p95_ms": 554.79,
+          "kind": "live"
+        },
+        {
+          "admitted": 16,
+          "rejected": {
+            "503": 34
+          },
+          "elapsed_ms": [
+            299.1,
+            301.17,
+            303.32,
+            305.45,
+            307.67,
+            309.85,
+            312.02,
+            314.14,
+            316.3,
+            318.39,
+            320.48,
+            322.6,
+            324.69,
+            326.83,
+            328.93,
+            331.04
+          ],
+          "p95_ms": 331.04,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": false
+        }
+      ],
+      "routes": {},
+      "all_admitted": false
+    }
+  ],
+  "requested": [
+    20,
+    50
+  ],
+  "browser_requested": false,
+  "complete": true,
+  "unchanged": true,
+  "resources": {
+    "samples": 12,
+    "api": {
+      "rss_peak_mb": 314.4,
+      "rss_start_mb": 201.2,
+      "rss_end_mb": 311.9,
+      "private_peak_mb": 724.4,
+      "private_start_mb": 473.0,
+      "private_end_mb": 721.5,
+      "cpu_mean_percent": 16.7,
+      "cpu_peak_percent": 61.3
+    },
+    "host": {
+      "available_min_mb": 648,
+      "available_mean_mb": 791,
+      "cpu_mean_percent": 34.4,
+      "swap_growth_mb": -53,
+      "page_in_mean_per_s": 1261.6,
+      "page_in_max_per_s": 7108.7,
+      "seconds_paging_over_100": 7
+    },
+    "client": {
+      "rss_peak_mb": 72.6,
+      "rss_start_mb": 50.4,
+      "rss_end_mb": 36.0,
+      "private_peak_mb": 56.5,
+      "private_start_mb": 32.1,
+      "private_end_mb": 26.9,
+      "cpu_mean_percent": 13.6,
+      "cpu_peak_percent": 146.2
+    }
+  }
+}

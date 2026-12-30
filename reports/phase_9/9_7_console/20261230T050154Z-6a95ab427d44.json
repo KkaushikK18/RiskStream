@@ -1,0 +1,234 @@
+{
+  "feed_only": false,
+  "tag": "6a95ab427d44",
+  "levels": [
+    {
+      "users": 20,
+      "rounds": [
+        {
+          "admitted": 16,
+          "rejected": {
+            "503": 4
+          },
+          "elapsed_ms": [
+            479.44,
+            498.43,
+            528.77,
+            554.84,
+            518.0,
+            558.37,
+            524.38,
+            588.31,
+            565.2,
+            551.09,
+            561.99,
+            584.49,
+            591.43,
+            547.7,
+            596.77,
+            594.18
+          ],
+          "p95_ms": 596.77,
+          "kind": "live"
+        },
+        {
+          "admitted": 16,
+          "rejected": {
+            "503": 4
+          },
+          "elapsed_ms": [
+            241.69,
+            244.19,
+            246.79,
+            249.29,
+            251.81,
+            254.37,
+            257.05,
+            259.25,
+            261.39,
+            263.61,
+            265.94,
+            268.29,
+            270.51,
+            272.72,
+            274.9,
+            277.01
+          ],
+          "p95_ms": 277.01,
+          "kind": "resume",
+          "target_ms": 5000,
+          "met": false
+        }
+      ],
+      "routes": {
+        "lifecycle": {
+          "clients": 20,
+          "status": {
+            "200": 20
+          },
+          "elapsed_ms": [
+            246.54,
+            395.5,
+            304.56,
+            513.84,
+            419.23,
+            395.37,
+            327.42,
+            241.99,
+            505.24,
+            398.72,
+            435.38,
+            501.51,
+            508.72,
+            547.28,
+            453.32,
+            542.5,
+            517.96,
+            540.82,
+            526.7,
+            549.62
+          ],
+          "burst_s": 0.564,
+          "p95_ms": 547.28,
+          "target_ms": 1000,
+          "met": true
+        },
+        "explanation": {
+          "clients": 5,
+          "status": {
+            "200": 5
+          },
+          "elapsed_ms": [
+            3739.07,
+            3040.91,
+            2697.85,
+            4098.44,
+            3374.46
+          ],
+          "burst_s": 4.101,
+          "p95_ms": 4098.44,
+          "target_ms": 5000,
+          "met": true
+        },
+        "policy_lab": {
+          "clients": 20,
+          "status": {
+            "200": 20
+          },
+          "elapsed_ms": [
+            604.05,
+            868.72,
+            518.01,
+            550.15,
+            468.41,
+            788.64,
+            771.25,
+            902.54,
+            919.69,
+            993.2,
+            856.49,
+            863.66,
+            957.57,
+            788.95,
+            993.77,
+            917.14,
+            857.09,
+            858.34,
+            923.34,
+            786.87
+          ],
+          "burst_s": 1.004,
+          "p95_ms": 993.2,
+          "target_ms": 1000,
+          "met": true
+        },
+        "performance": {
+          "clients": 20,
+          "status": {
+            "200": 20
+          },
+          "elapsed_ms": [
+            1297.8,
+            1388.13,
+            1385.92,
+            1379.69,
+            1387.28,
+            1637.41,
+            1607.33,
+            1293.06,
+            1363.55,
+            1404.61,
+            1372.21,
+            1365.22,
+            1359.32,
+            1364.89,
+            1618.28,
+            1604.33,
+            1363.83,
+            1235.78,
+            1188.4,
+            1220.64
+          ],
+          "burst_s": 1.645,
+          "p95_ms": 1618.28,
+          "target_ms": 2000,
+          "met": true
+        },
+        "drift": {
+          "clients": 3,
+          "status": {
+            "200": 3
+          },
+          "elapsed_ms": [
+            6603.53,
+            6689.47,
+            6423.89
+          ],
+          "burst_s": 6.691,
+          "p95_ms": 6689.47,
+          "target_ms": 5000,
+          "met": false
+        }
+      },
+      "all_admitted": false
+    }
+  ],
+  "requested": [
+    20
+  ],
+  "browser_requested": false,
+  "complete": true,
+  "unchanged": true,
+  "resources": {
+    "samples": 16,
+    "api": {
+      "rss_peak_mb": 499.2,
+      "rss_start_mb": 226.7,
+      "rss_end_mb": 427.1,
+      "private_peak_mb": 1009.8,
+      "private_start_mb": 533.0,
+      "private_end_mb": 1009.8,
+      "cpu_mean_percent": 70.5,
+      "cpu_peak_percent": 116.1
+    },
+    "host": {
+      "available_min_mb": 530,
+      "available_mean_mb": 811,
+      "cpu_mean_percent": 48.0,
+      "swap_growth_mb": -33,
+      "page_in_mean_per_s": 1982.1,
+      "page_in_max_per_s": 11981.2,
+      "seconds_paging_over_100": 10
+    },
+    "client": {
+      "rss_peak_mb": 72.9,
+      "rss_start_mb": 57.4,
+      "rss_end_mb": 53.8,
+      "private_peak_mb": 57.5,
+      "private_start_mb": 40.4,
+      "private_end_mb": 54.8,
+      "cpu_mean_percent": 7.6,
+      "cpu_peak_percent": 111.8
+    }
+  }
+}
