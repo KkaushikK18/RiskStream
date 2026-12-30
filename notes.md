@@ -1254,3 +1254,7 @@ The 9.5 ladder now excludes partial windows from both capacity boundaries.
 ## Phase 9.7 Console concurrency and browser performance
 
 [Results and reproduction](docs/phase_9_7.md). Two bursts through 10 viewers met the route targets. 16 streams admitted at 20 and 50. Three guided cycles with two additional viewers measured 294 ms event-to-screen p95. Next is 9.8 stress and spike testing.
+
+## Phase 9.8 Stress and spike testing
+
+[Diagnostic and limitations](docs/phase_9_8.md). At 100 scheduled PaySim requests/s for 60 seconds, 3,143 succeeded, 2,856 returned HTTP 503 and one connection failed. Both recovery minutes passed. Three full runs stopped before overload due to host paging. Keep the full profile outstanding.

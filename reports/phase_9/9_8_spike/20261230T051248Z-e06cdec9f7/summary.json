@@ -1,0 +1,795 @@
+{
+  "tag": "e06cdec9f7",
+  "drain_s": null,
+  "plan": {
+    "steps": [
+      [
+        "warm_up",
+        5,
+        120
+      ],
+      [
+        "baseline",
+        5,
+        300
+      ],
+      [
+        "spike",
+        100,
+        600
+      ],
+      [
+        "recovery",
+        5,
+        600
+      ]
+    ],
+    "trial": false,
+    "host": "http://127.0.0.1:8100",
+    "concurrency": 128,
+    "timeout": 10,
+    "rules": {
+      "min_success_rate": 0.99,
+      "min_throughput_ratio": 0.95,
+      "p95_within_provisional_target": true
+    },
+    "target": 100,
+    "p99_target": 500,
+    "scorer_limit": 10000
+  },
+  "stop": "resource exhaustion: paging burst of 5676 pages/s averaged over 10 s (limit 5000)",
+  "complete": false,
+  "integrity": {
+    "acknowledged": 227,
+    "duplicate_acks": 0,
+    "prediction": {
+      "rows": 227,
+      "missing": 0,
+      "extra": 0,
+      "duplicates": 0,
+      "unacknowledged_by_status": {}
+    },
+    "outbox": {
+      "rows": 227,
+      "missing": 0,
+      "extra": 0,
+      "duplicates": 0,
+      "unacknowledged_by_status": {}
+    },
+    "ok": true,
+    "prediction_outbox_mismatch": 0
+  },
+  "phases": {
+    "warm_up": {
+      "requests": 227,
+      "successes": 227,
+      "errors": {},
+      "success_rate": 1.0,
+      "throughput_rps": null,
+      "offered_observed_rps": null,
+      "p50_ms": 40.299,
+      "p95_ms": 56.772,
+      "p99_ms": 81.625,
+      "max_ms": 100.305,
+      "scheduled": 600,
+      "sent": 227,
+      "statuses": {
+        "201": 227
+      },
+      "rejection_ms": {},
+      "dispatch_p95_ms": 14.654,
+      "complete": false,
+      "checks": {
+        "success_rate": true,
+        "throughput": false,
+        "p95": true,
+        "p99": true
+      },
+      "pass": false,
+      "gauges": {
+        "inflight_max": 1.0,
+        "inflight_mean": 0.3,
+        "db_pool_checked_out_max": 1.0,
+        "load_shed_increase": 0.0,
+        "rate_limited_increase": 0.0,
+        "dependency_errors_increase": 0.0
+      },
+      "resources": {
+        "samples": 37,
+        "api": {
+          "rss_peak_mb": 297.8,
+          "rss_start_mb": 286.7,
+          "rss_end_mb": 290.7,
+          "private_peak_mb": 724.9,
+          "private_start_mb": 707.8,
+          "private_end_mb": 722.8,
+          "cpu_mean_percent": 12.1,
+          "cpu_peak_percent": 31.5
+        },
+        "host": {
+          "available_min_mb": 585,
+          "available_mean_mb": 658,
+          "cpu_mean_percent": 18.2,
+          "swap_growth_mb": -150,
+          "page_in_mean_per_s": 2244.6,
+          "page_in_max_per_s": 19195.1,
+          "seconds_paging_over_100": 29
+        },
+        "locust": {
+          "rss_peak_mb": 72.4,
+          "rss_start_mb": 71.2,
+          "rss_end_mb": 71.9,
+          "private_peak_mb": 55.1,
+          "private_start_mb": 53.7,
+          "private_end_mb": 55.1,
+          "cpu_mean_percent": 2.5,
+          "cpu_peak_percent": 20.4
+        }
+      },
+      "completions_in_window": 227,
+      "minutes": [
+        {
+          "requests": 227,
+          "successes": 227,
+          "errors": {},
+          "success_rate": 1.0,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "p50_ms": 40.299,
+          "p95_ms": 56.772,
+          "p99_ms": 81.625,
+          "max_ms": 100.305,
+          "scheduled": 300,
+          "sent": 227,
+          "statuses": {
+            "201": 227
+          },
+          "rejection_ms": {},
+          "dispatch_p95_ms": 14.654,
+          "complete": false,
+          "checks": {
+            "success_rate": true,
+            "throughput": false,
+            "p95": true,
+            "p99": true
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        }
+      ]
+    },
+    "baseline": {
+      "requests": 0,
+      "successes": 0,
+      "errors": {},
+      "success_rate": null,
+      "throughput_rps": null,
+      "offered_observed_rps": null,
+      "scheduled": 1500,
+      "sent": 0,
+      "statuses": {},
+      "rejection_ms": {},
+      "dispatch_p95_ms": null,
+      "complete": false,
+      "checks": {
+        "success_rate": false,
+        "throughput": false,
+        "p95": false,
+        "p99": false
+      },
+      "pass": false,
+      "gauges": {},
+      "resources": {
+        "samples": 0,
+        "locust": null
+      },
+      "completions_in_window": 0,
+      "minutes": [
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        }
+      ]
+    },
+    "spike": {
+      "requests": 0,
+      "successes": 0,
+      "errors": {},
+      "success_rate": null,
+      "throughput_rps": null,
+      "offered_observed_rps": null,
+      "scheduled": 60000,
+      "sent": 0,
+      "statuses": {},
+      "rejection_ms": {},
+      "dispatch_p95_ms": null,
+      "complete": false,
+      "checks": {
+        "success_rate": false,
+        "throughput": false,
+        "p95": false,
+        "p99": false
+      },
+      "pass": false,
+      "gauges": {},
+      "resources": {
+        "samples": 0,
+        "locust": null
+      },
+      "completions_in_window": 0,
+      "minutes": [
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 6000,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        }
+      ]
+    },
+    "recovery": {
+      "requests": 0,
+      "successes": 0,
+      "errors": {},
+      "success_rate": null,
+      "throughput_rps": null,
+      "offered_observed_rps": null,
+      "scheduled": 3000,
+      "sent": 0,
+      "statuses": {},
+      "rejection_ms": {},
+      "dispatch_p95_ms": null,
+      "complete": false,
+      "checks": {
+        "success_rate": false,
+        "throughput": false,
+        "p95": false,
+        "p99": false
+      },
+      "pass": false,
+      "gauges": {},
+      "resources": {
+        "samples": 0,
+        "locust": null
+      },
+      "completions_in_window": 0,
+      "minutes": [
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        },
+        {
+          "requests": 0,
+          "successes": 0,
+          "errors": {},
+          "success_rate": null,
+          "throughput_rps": null,
+          "offered_observed_rps": null,
+          "scheduled": 300,
+          "sent": 0,
+          "statuses": {},
+          "rejection_ms": {},
+          "dispatch_p95_ms": null,
+          "complete": false,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        }
+      ]
+    }
+  },
+  "recovery": false
+}

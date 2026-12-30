@@ -72,7 +72,7 @@ previous run). These were measured once each; Phase 9 measures their spread.
 | 9.5 | Progressive load and capacity testing | **in progress**: PaySim done (stable to 25 req/s, knee below 50); IEEE-CIS stable to 25, 50 inconclusive (host paging) |
 | 9.6 | Streaming pipeline throughput and consumer lag | [Single-worker experiments complete](phase_9_6.md), sustained capacity unverified |
 | 9.7 | Console concurrency and browser performance | [measured](phase_9_7.md) through 50 attempted viewers and three guided cycles. Full admission and route targets through 10, overload above 16 streams |
-| 9.8 | Stress and spike testing | planned |
+| 9.8 | Stress and spike testing | [Diagnostic completed](phase_9_8.md). Full 10-minute spike and recovery blocked by paging |
 | 9.9 | Infrastructure failure injection and recovery | planned |
 | 9.10 | Model serving and rollout overhead | planned |
 | 9.11 | Containerized deployment benchmarking | planned |

@@ -1,0 +1,473 @@
+{
+  "tag": "636fc110bb",
+  "drain_s": 0.858,
+  "plan": {
+    "diagnostic": true,
+    "steps": [
+      [
+        "warm_up",
+        5,
+        30
+      ],
+      [
+        "baseline",
+        5,
+        30
+      ],
+      [
+        "spike",
+        100,
+        60
+      ],
+      [
+        "recovery",
+        5,
+        120
+      ]
+    ],
+    "trial": false,
+    "host": "http://127.0.0.1:8100",
+    "concurrency": 128,
+    "timeout": 10,
+    "rules": {
+      "min_success_rate": 0.99,
+      "min_throughput_ratio": 0.95,
+      "p95_within_provisional_target": true
+    },
+    "target": 100,
+    "p99_target": 500,
+    "scorer_limit": 10000
+  },
+  "stop": null,
+  "complete": true,
+  "integrity": {
+    "acknowledged": 4042,
+    "duplicate_acks": 0,
+    "prediction": {
+      "rows": 4042,
+      "missing": 0,
+      "extra": 0,
+      "duplicates": 0,
+      "unacknowledged_by_status": {}
+    },
+    "outbox": {
+      "rows": 4042,
+      "missing": 0,
+      "extra": 0,
+      "duplicates": 0,
+      "unacknowledged_by_status": {}
+    },
+    "ok": true,
+    "prediction_outbox_mismatch": 0
+  },
+  "phases": {
+    "warm_up": {
+      "requests": 150,
+      "successes": 150,
+      "errors": {},
+      "success_rate": 1.0,
+      "throughput_rps": 5.0,
+      "offered_observed_rps": 5.0,
+      "p50_ms": 38.599,
+      "p95_ms": 47.376,
+      "p99_ms": 74.595,
+      "max_ms": 106.597,
+      "scheduled": 150,
+      "sent": 150,
+      "statuses": {
+        "201": 150
+      },
+      "rejection_ms": {},
+      "dispatch_p95_ms": 14.61,
+      "complete": true,
+      "checks": {
+        "success_rate": true,
+        "throughput": true,
+        "p95": true,
+        "p99": true
+      },
+      "pass": true,
+      "gauges": {
+        "inflight_max": 1.0,
+        "inflight_mean": 0.1,
+        "db_pool_checked_out_max": 1.0,
+        "load_shed_increase": 0.0,
+        "rate_limited_increase": 0.0,
+        "dependency_errors_increase": 0.0
+      },
+      "resources": {
+        "samples": 30,
+        "api": {
+          "rss_peak_mb": 295.6,
+          "rss_start_mb": 285.5,
+          "rss_end_mb": 294.5,
+          "private_peak_mb": 716.0,
+          "private_start_mb": 705.3,
+          "private_end_mb": 714.3,
+          "cpu_mean_percent": 10.6,
+          "cpu_peak_percent": 28.2
+        },
+        "host": {
+          "available_min_mb": 624,
+          "available_mean_mb": 667,
+          "cpu_mean_percent": 13.2,
+          "swap_growth_mb": -25,
+          "page_in_mean_per_s": 286.1,
+          "page_in_max_per_s": 1889.4,
+          "seconds_paging_over_100": 15
+        },
+        "locust": {
+          "rss_peak_mb": 72.4,
+          "rss_start_mb": 71.3,
+          "rss_end_mb": 72.3,
+          "private_peak_mb": 55.2,
+          "private_start_mb": 54.0,
+          "private_end_mb": 55.2,
+          "cpu_mean_percent": 3.1,
+          "cpu_peak_percent": 18.9
+        }
+      },
+      "completions_in_window": 150,
+      "minutes": []
+    },
+    "baseline": {
+      "requests": 150,
+      "successes": 150,
+      "errors": {},
+      "success_rate": 1.0,
+      "throughput_rps": 5.0,
+      "offered_observed_rps": 5.0,
+      "p50_ms": 39.052,
+      "p95_ms": 46.147,
+      "p99_ms": 58.138,
+      "max_ms": 63.679,
+      "scheduled": 150,
+      "sent": 150,
+      "statuses": {
+        "201": 150
+      },
+      "rejection_ms": {},
+      "dispatch_p95_ms": 14.747,
+      "complete": true,
+      "checks": {
+        "success_rate": true,
+        "throughput": true,
+        "p95": true,
+        "p99": true
+      },
+      "pass": true,
+      "gauges": {
+        "inflight_max": 1.0,
+        "inflight_mean": 0.1,
+        "db_pool_checked_out_max": 1.0,
+        "load_shed_increase": 0.0,
+        "rate_limited_increase": 0.0,
+        "dependency_errors_increase": 0.0
+      },
+      "resources": {
+        "samples": 29,
+        "api": {
+          "rss_peak_mb": 307.3,
+          "rss_start_mb": 297.3,
+          "rss_end_mb": 305.9,
+          "private_peak_mb": 727.1,
+          "private_start_mb": 717.5,
+          "private_end_mb": 725.9,
+          "cpu_mean_percent": 10.6,
+          "cpu_peak_percent": 28.2
+        },
+        "host": {
+          "available_min_mb": 624,
+          "available_mean_mb": 691,
+          "cpu_mean_percent": 14.5,
+          "swap_growth_mb": 14,
+          "page_in_mean_per_s": 202.6,
+          "page_in_max_per_s": 1453.5,
+          "seconds_paging_over_100": 11
+        },
+        "locust": {
+          "rss_peak_mb": 72.6,
+          "rss_start_mb": 72.4,
+          "rss_end_mb": 72.6,
+          "private_peak_mb": 55.2,
+          "private_start_mb": 55.1,
+          "private_end_mb": 55.2,
+          "cpu_mean_percent": 2.9,
+          "cpu_peak_percent": 7.8
+        }
+      },
+      "completions_in_window": 150,
+      "minutes": []
+    },
+    "spike": {
+      "requests": 6000,
+      "successes": 3143,
+      "errors": {
+        "ConnectionError": 1,
+        "503": 2856
+      },
+      "success_rate": 0.52383,
+      "throughput_rps": 52.38,
+      "offered_observed_rps": 100.0,
+      "p50_ms": 1224.408,
+      "p95_ms": 1495.796,
+      "p99_ms": 1696.53,
+      "max_ms": 2295.339,
+      "scheduled": 6000,
+      "sent": 6000,
+      "statuses": {
+        "201": 3143,
+        "ConnectionError": 1,
+        "503": 2856
+      },
+      "rejection_ms": {
+        "503": {
+          "count": 2856,
+          "p50_ms": 111.721,
+          "p95_ms": 195.926,
+          "p99_ms": 238.947,
+          "max_ms": 1165.442
+        }
+      },
+      "dispatch_p95_ms": 10.284,
+      "complete": true,
+      "checks": {
+        "success_rate": false,
+        "throughput": false,
+        "p95": false,
+        "p99": false
+      },
+      "pass": false,
+      "gauges": {
+        "inflight_max": 64.0,
+        "inflight_mean": 56.5,
+        "db_pool_checked_out_max": 5.0,
+        "load_shed_increase": 2817.0,
+        "rate_limited_increase": 0.0,
+        "dependency_errors_increase": 0.0
+      },
+      "resources": {
+        "samples": 59,
+        "api": {
+          "rss_peak_mb": 338.8,
+          "rss_start_mb": 328.2,
+          "rss_end_mb": 317.1,
+          "private_peak_mb": 776.3,
+          "private_start_mb": 765.6,
+          "private_end_mb": 767.9,
+          "cpu_mean_percent": 136.6,
+          "cpu_peak_percent": 171.6
+        },
+        "host": {
+          "available_min_mb": 614,
+          "available_mean_mb": 686,
+          "cpu_mean_percent": 51.5,
+          "swap_growth_mb": -74,
+          "page_in_mean_per_s": 743.7,
+          "page_in_max_per_s": 12843.0,
+          "seconds_paging_over_100": 40
+        },
+        "locust": {
+          "rss_peak_mb": 81.0,
+          "rss_start_mb": 78.8,
+          "rss_end_mb": 74.4,
+          "private_peak_mb": 74.7,
+          "private_start_mb": 69.9,
+          "private_end_mb": 72.3,
+          "cpu_mean_percent": 33.8,
+          "cpu_peak_percent": 51.8
+        }
+      },
+      "completions_in_window": 3079,
+      "minutes": [
+        {
+          "requests": 6000,
+          "successes": 3143,
+          "errors": {
+            "ConnectionError": 1,
+            "503": 2856
+          },
+          "success_rate": 0.52383,
+          "throughput_rps": 52.38,
+          "offered_observed_rps": 100.0,
+          "p50_ms": 1224.408,
+          "p95_ms": 1495.796,
+          "p99_ms": 1696.53,
+          "max_ms": 2295.339,
+          "scheduled": 6000,
+          "sent": 6000,
+          "statuses": {
+            "201": 3143,
+            "ConnectionError": 1,
+            "503": 2856
+          },
+          "rejection_ms": {
+            "503": {
+              "count": 2856,
+              "p50_ms": 111.721,
+              "p95_ms": 195.926,
+              "p99_ms": 238.947,
+              "max_ms": 1165.442
+            }
+          },
+          "dispatch_p95_ms": 10.284,
+          "complete": true,
+          "checks": {
+            "success_rate": false,
+            "throughput": false,
+            "p95": false,
+            "p99": false
+          },
+          "pass": false
+        }
+      ]
+    },
+    "recovery": {
+      "requests": 600,
+      "successes": 599,
+      "errors": {
+        "503": 1
+      },
+      "success_rate": 0.99833,
+      "throughput_rps": 4.99,
+      "offered_observed_rps": 5.0,
+      "p50_ms": 39.721,
+      "p95_ms": 53.03,
+      "p99_ms": 90.576,
+      "max_ms": 655.743,
+      "scheduled": 600,
+      "sent": 600,
+      "statuses": {
+        "503": 1,
+        "201": 599
+      },
+      "rejection_ms": {
+        "503": {
+          "count": 1,
+          "p50_ms": 126.08,
+          "p95_ms": 126.08,
+          "p99_ms": 126.08,
+          "max_ms": 126.08
+        }
+      },
+      "dispatch_p95_ms": 14.421,
+      "complete": true,
+      "checks": {
+        "success_rate": true,
+        "throughput": true,
+        "p95": true,
+        "p99": true
+      },
+      "pass": true,
+      "gauges": {
+        "inflight_max": 1.0,
+        "inflight_mean": 0.2,
+        "db_pool_checked_out_max": 1.0,
+        "load_shed_increase": 0.0,
+        "rate_limited_increase": 0.0,
+        "dependency_errors_increase": 0.0
+      },
+      "resources": {
+        "samples": 118,
+        "api": {
+          "rss_peak_mb": 311.2,
+          "rss_start_mb": 285.7,
+          "rss_end_mb": 300.9,
+          "private_peak_mb": 771.7,
+          "private_start_mb": 749.0,
+          "private_end_mb": 760.8,
+          "cpu_mean_percent": 11.9,
+          "cpu_peak_percent": 123.8
+        },
+        "host": {
+          "available_min_mb": 538,
+          "available_mean_mb": 650,
+          "cpu_mean_percent": 16.5,
+          "swap_growth_mb": -142,
+          "page_in_mean_per_s": 642.3,
+          "page_in_max_per_s": 19979.7,
+          "seconds_paging_over_100": 51
+        },
+        "locust": {
+          "rss_peak_mb": 58.6,
+          "rss_start_mb": 44.8,
+          "rss_end_mb": 42.6,
+          "private_peak_mb": 64.1,
+          "private_start_mb": 62.0,
+          "private_end_mb": 62.9,
+          "cpu_mean_percent": 2.8,
+          "cpu_peak_percent": 33.9
+        }
+      },
+      "completions_in_window": 663,
+      "minutes": [
+        {
+          "requests": 300,
+          "successes": 299,
+          "errors": {
+            "503": 1
+          },
+          "success_rate": 0.99667,
+          "throughput_rps": 4.98,
+          "offered_observed_rps": 5.0,
+          "p50_ms": 39.909,
+          "p95_ms": 54.122,
+          "p99_ms": 334.803,
+          "max_ms": 655.743,
+          "scheduled": 300,
+          "sent": 300,
+          "statuses": {
+            "503": 1,
+            "201": 299
+          },
+          "rejection_ms": {
+            "503": {
+              "count": 1,
+              "p50_ms": 126.08,
+              "p95_ms": 126.08,
+              "p99_ms": 126.08,
+              "max_ms": 126.08
+            }
+          },
+          "dispatch_p95_ms": 14.617,
+          "complete": true,
+          "checks": {
+            "success_rate": true,
+            "throughput": true,
+            "p95": true,
+            "p99": true
+          },
+          "pass": true
+        },
+        {
+          "requests": 300,
+          "successes": 300,
+          "errors": {},
+          "success_rate": 1.0,
+          "throughput_rps": 5.0,
+          "offered_observed_rps": 5.0,
+          "p50_ms": 39.471,
+          "p95_ms": 50.15,
+          "p99_ms": 64.486,
+          "max_ms": 90.576,
+          "scheduled": 300,
+          "sent": 300,
+          "statuses": {
+            "201": 300
+          },
+          "rejection_ms": {},
+          "dispatch_p95_ms": 14.19,
+          "complete": true,
+          "checks": {
+            "success_rate": true,
+            "throughput": true,
+            "p95": true,
+            "p99": true
+          },
+          "pass": true
+        }
+      ]
+    }
+  },
+  "recovery": true
+}
