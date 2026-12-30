@@ -1,0 +1,138 @@
+{
+  "tag": "37edb3ca6e",
+  "complete": true,
+  "redis": {
+    "before": {
+      "status": 201,
+      "ms": 128.0,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    },
+    "during": {
+      "status": 201,
+      "ms": 134.1,
+      "source": "postgres_fallback",
+      "error": null,
+      "decision": "DECLINE"
+    },
+    "readiness": "degraded",
+    "after": {
+      "status": 201,
+      "ms": 41.7,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    }
+  },
+  "postgres": {
+    "delay_per_read_ms": 25,
+    "delayed": {
+      "status": 201,
+      "ms": 216.8,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    },
+    "live": 200,
+    "ready": 503,
+    "failure": {
+      "status": 503,
+      "ms": 10.6,
+      "source": null,
+      "error": "dependency_unavailable",
+      "decision": null
+    },
+    "partial_writes": 0,
+    "retry": {
+      "status": 201,
+      "ms": 79.2,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    }
+  },
+  "storage": {
+    "sqlstate": "53100",
+    "failure": {
+      "status": 503,
+      "ms": 36.7,
+      "source": null,
+      "error": "dependency_unavailable",
+      "decision": null
+    },
+    "partial_writes": 0,
+    "retry": {
+      "status": 201,
+      "ms": 38.7,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    }
+  },
+  "dependency_errors": {
+    "database": 3.0,
+    "redis": 2.0
+  },
+  "api": {
+    "interrupted": "ReadError",
+    "reissued": {
+      "status": 201,
+      "ms": 44.6,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    },
+    "restart_s": 8.13,
+    "scenario_preserved": true,
+    "cursor": 1,
+    "retry": {
+      "status": 200,
+      "ms": 24.5,
+      "source": "redis",
+      "error": null,
+      "decision": "DECLINE"
+    }
+  },
+  "worker": {
+    "crash_to_zero_lag_s": 20.678,
+    "includes_process_start": true,
+    "backlog": 8,
+    "after": 0,
+    "counts": {
+      "duplicate": 2,
+      "dead_lettered": 1,
+      "applied": 5
+    },
+    "restart_to_drain_s": 20.605,
+    "target_s": 30,
+    "met": true,
+    "session_timeout_ms": 20000
+  },
+  "poison": {
+    "original_preserved": true,
+    "offset": 2
+  },
+  "relay": {
+    "offline": {
+      "published": 0,
+      "failed": 13
+    },
+    "pending_after_crash": 13,
+    "restarted": {
+      "published": 13,
+      "failed": 0
+    },
+    "after": 0,
+    "restart_to_publish_s": 0.088
+  },
+  "sink": {
+    "counts": {
+      "applied": 13,
+      "duplicate": 13
+    },
+    "lag": 0,
+    "identities_match": true
+  },
+  "exact_ids": 13
+}

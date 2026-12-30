@@ -1,0 +1,34 @@
+{
+  "elapsed_ms": {
+    "navigation_pair_and_40_rows": 1461,
+    "reconnect_and_remaining_60_rows": 1354,
+    "trace": 297,
+    "explain": 3545,
+    "policy": 274,
+    "case": 27,
+    "clock": 33,
+    "performance": 217,
+    "drift": 1887,
+    "evaluation": 120,
+    "capacity": 23,
+    "rollback": 25,
+    "summary": 27
+  },
+  "viewport": [
+    1366,
+    768
+  ],
+  "payments": 1024,
+  "resumed_cursor": 4075,
+  "final_cursor": 4135,
+  "before_guide": {
+    "heap_bytes": 2859288,
+    "dom_nodes": 3738
+  },
+  "after_guide": {
+    "heap_bytes": 3427512,
+    "dom_nodes": 9287
+  },
+  "channel": "msedge",
+  "version": "159.0.4402.78"
+}

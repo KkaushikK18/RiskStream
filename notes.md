@@ -1258,3 +1258,7 @@ The 9.5 ladder now excludes partial windows from both capacity boundaries.
 ## Phase 9.8 Stress and spike testing
 
 [Diagnostic and limitations](docs/phase_9_8.md). At 100 scheduled PaySim requests/s for 60 seconds, 3,143 succeeded, 2,856 returned HTTP 503 and one connection failed. Both recovery minutes passed. Three full runs stopped before overload due to host paging. Keep the full profile outstanding.
+
+## Phase 9.9 Infrastructure failure injection and recovery
+
+[Evidence and reproduction](docs/phase_9_9.md). Worker restart initially took 30.140 s. Lowered the shared consumer session timeout to 20 s. Two replacement-process runs drained eight records in 20.653 and 20.605 s. In each, 13 committed payments matched 13 events applied once after relay replay. Edge recovered 60 missing checkpoints in 1.354 s. Next is Phase 9.10.

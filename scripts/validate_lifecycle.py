@@ -25,6 +25,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--console", action="store_true", help="Run the Phase 8.5.14 console checks instead")
+    mode.add_argument("--recovery", action="store_true", help="Run isolated Phase 9.9 integration checks")
     mode.add_argument("--release", action="store_true", help="Run the Phase 8 release checks instead")
     args = parser.parse_args()
     checks = ["tests/api/test_release.py", "tests/integration/test_release.py"] if args.release else CHECKS
@@ -34,6 +35,11 @@ def main():
                   "tests/integration/test_postgres.py::test_schema_matches_models"]
         phase = "phase_8_5_14"
         subprocess.run(["node", "tests/guide.cjs"], cwd=PROJECT_ROOT, check=True)
+    if args.recovery:
+        phase = "phase_9/9_9_recovery"
+        checks = ["tests/integration/test_console.py", "tests/integration/test_kafka_pipeline.py",
+                  "tests/integration/test_release.py", "tests/api/test_release.py", "tests/api/test_feature_source.py",
+                  "tests/streaming/test_consumer_runner.py", "tests/streaming/test_store_lost.py"]
     settings = Settings()
     if not settings.admin_database_url or not settings.redis_url:
         raise SystemExit("Set the local migration database and Redis URLs in .env first")
@@ -46,7 +52,7 @@ def main():
                RISKSTREAM_TEST_REDIS_URL=redis.render_as_string(hide_password=False),
                RISKSTREAM_TEST_KAFKA="127.0.0.1:19092", RISKSTREAM_TEST_IEEE="1",
                RISKSTREAM_VALIDATION_DIR=str(folder), PYTEST_ADDOPTS="")
-    if args.console:
+    if args.console or args.recovery:
         env["RISKSTREAM_BROWSER_TEST"] = "1"
     compose = ["docker", "compose", "exec", "-T", "postgres"]
     subprocess.run([*compose, "createdb", "-U", "postgres", "-O", "riskstream_owner", name],
@@ -59,7 +65,7 @@ def main():
         if ElementTree.parse(xml).find(".//skipped") is not None:
             raise SystemExit("Incomplete validation: one or more checks skipped")
         expected_files = () if args.release else ("val-0.json", "test-10000.json")
-        for expected in (("browser.json",) if args.console else expected_files):
+        for expected in (("browser.json",) if args.console or args.recovery else expected_files):
             if not (folder / expected).is_file():
                 raise SystemExit(f"Missing evidence: {expected}")
     finally:

@@ -18,7 +18,8 @@ producer:
   delivery_timeout_ms: 30000
 
 consumer:
-  session_timeout_ms: 30000
+  # Leave time for reassignment and replay within the 30 s recovery objective.
+  session_timeout_ms: 20000
   max_poll_interval_ms: 300000
   # Processing retries for transient errors (Redis/API down), per message.
   max_attempts: 5
